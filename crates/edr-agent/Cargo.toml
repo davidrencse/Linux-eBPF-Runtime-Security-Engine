@@ -1,0 +1,33 @@
+[package]
+name = "edr-agent"
+description = "eBPF runtime security agent: kernel sensors, LSM enforcement, daemon and CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "edr"
+path = "src/main.rs"
+
+[features]
+default = ["bpf"]
+# Kernel sensors + enforcement. Without it the binary still builds and can
+# replay recorded events and query the evidence store (handy on non-Linux).
+bpf = ["dep:libbpf-rs", "dep:libbpf-cargo", "dep:vmlinux"]
+
+[dependencies]
+edr-core = { path = "../edr-core" }
+anyhow.workspace = true
+chrono.workspace = true
+libc.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+libbpf-rs = { version = "0.27", optional = true }
+
+[build-dependencies]
+libbpf-cargo = { version = "0.27", optional = true }
+vmlinux = { git = "https://github.com/libbpf/vmlinux.h.git", rev = "c32912840154a82205530cd6d498b346ac73a6d1", optional = true }

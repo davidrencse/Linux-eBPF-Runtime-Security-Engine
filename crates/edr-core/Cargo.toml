@@ -1,0 +1,17 @@
+[package]
+name = "edr-core"
+description = "Detection, enrichment, adaptive policy and evidence storage for the eBPF EDR engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+log.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

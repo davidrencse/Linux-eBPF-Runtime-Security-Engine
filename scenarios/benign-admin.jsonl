@@ -1,0 +1,31 @@
+# Routine administration and development. None of this may raise an alert.
+# expect-not: *
+{"ts_ms":1796200000000,"pid":8000,"tgid":8000,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"sudo","kind":"exec","filename":"/usr/bin/sudo","args":["sudo","pacman","-Syu"],"dev":2049,"ino":8001,"mtime":1700000000,"flags":{"setuid":true}}
+{"ts_ms":1796200000005,"pid":8000,"tgid":8000,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"sudo","kind":"priv_change","old_uid":1000,"old_euid":0,"new_uid":0,"new_euid":0}
+{"ts_ms":1796200000006,"pid":8000,"tgid":8000,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"sudo","kind":"file_open","path":"/etc/shadow","flags":0,"write":false}
+{"ts_ms":1796200000010,"pid":8000,"tgid":8000,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"sudo","kind":"fork","child_tgid":8001}
+{"ts_ms":1796200000015,"pid":8001,"tgid":8001,"ppid":8000,"uid":0,"gid":0,"euid":0,"comm":"pacman","kind":"exec","filename":"/usr/bin/pacman","args":["pacman","-Syu"],"dev":2049,"ino":8002,"mtime":1700000000}
+{"ts_ms":1796200000020,"pid":8001,"tgid":8001,"ppid":8000,"uid":0,"gid":0,"euid":0,"comm":"pacman","kind":"connect","daddr":"95.217.163.246","dport":443,"proto":"tcp"}
+{"ts_ms":1796200000030,"pid":8001,"tgid":8001,"ppid":8000,"uid":0,"gid":0,"euid":0,"comm":"pacman","kind":"file_open","path":"/etc/systemd/system/nginx.service","flags":577,"write":true}
+{"ts_ms":1796200000040,"pid":8001,"tgid":8001,"ppid":8000,"uid":0,"gid":0,"euid":0,"comm":"pacman","kind":"rename","path":"/etc/passwd.pacnew","new_path":"/etc/passwd","dev":2049,"ino":9001}
+{"ts_ms":1796200000100,"pid":8100,"tgid":8100,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"passwd","kind":"exec","filename":"/usr/bin/passwd","args":["passwd"],"dev":2049,"ino":8003,"mtime":1700000000,"flags":{"setuid":true}}
+{"ts_ms":1796200000105,"pid":8100,"tgid":8100,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"passwd","kind":"priv_change","old_uid":1000,"old_euid":0,"new_uid":0,"new_euid":0}
+{"ts_ms":1796200000110,"pid":8100,"tgid":8100,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"passwd","kind":"file_open","path":"/etc/shadow","flags":577,"write":true}
+{"ts_ms":1796200000200,"pid":8200,"tgid":8200,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"ssh","kind":"exec","filename":"/usr/bin/ssh","args":["ssh","build@192.0.2.10"],"dev":2049,"ino":8004,"mtime":1700000000}
+{"ts_ms":1796200000210,"pid":8200,"tgid":8200,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"ssh","kind":"connect","daddr":"192.0.2.10","dport":22,"proto":"tcp"}
+{"ts_ms":1796200000220,"pid":8300,"tgid":8300,"ppid":1,"uid":977,"gid":977,"euid":977,"comm":"systemd-resolve","kind":"connect","daddr":"127.0.0.53","dport":53,"proto":"udp"}
+{"ts_ms":1796200000300,"pid":8400,"tgid":8400,"ppid":1,"uid":0,"gid":0,"euid":0,"comm":"logrotate","kind":"exec","filename":"/usr/bin/logrotate","args":["logrotate","/etc/logrotate.conf"],"dev":2049,"ino":8005,"mtime":1700000000}
+{"ts_ms":1796200000310,"pid":8400,"tgid":8400,"ppid":1,"uid":0,"gid":0,"euid":0,"comm":"logrotate","kind":"file_open","path":"/var/log/syslog","flags":513,"write":true}
+{"ts_ms":1796200000320,"pid":8400,"tgid":8400,"ppid":1,"uid":0,"gid":0,"euid":0,"comm":"logrotate","kind":"unlink","path":"/var/log/syslog.4.gz"}
+{"ts_ms":1796200000400,"pid":8500,"tgid":8500,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"gdb","kind":"exec","filename":"/usr/bin/gdb","args":["gdb","-p","7777"],"dev":2049,"ino":8006,"mtime":1700000000}
+{"ts_ms":1796200000410,"pid":8500,"tgid":8500,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"gdb","kind":"ptrace","target_tgid":7777,"target_comm":"myapp","mode":2}
+{"ts_ms":1796200000500,"pid":8600,"tgid":8600,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"crontab","kind":"exec","filename":"/usr/bin/crontab","args":["crontab","-e"],"dev":2049,"ino":8007,"mtime":1700000000,"flags":{"setuid":true}}
+{"ts_ms":1796200000510,"pid":8600,"tgid":8600,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"crontab","kind":"file_open","path":"/var/spool/cron/alice","flags":577,"write":true}
+{"ts_ms":1796200000600,"pid":8700,"tgid":8700,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"exec","filename":"/usr/bin/python3","args":["python3","build.py"],"dev":2049,"ino":8008,"mtime":1700000000}
+{"ts_ms":1796200000605,"pid":8700,"tgid":8700,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"fork","child_tgid":8701}
+{"ts_ms":1796200000610,"pid":8701,"tgid":8701,"ppid":8700,"uid":1000,"gid":1000,"euid":1000,"comm":"sh","kind":"exec","filename":"/bin/sh","args":["/bin/sh","-c","make -j8"],"dev":2049,"ino":8009,"mtime":1700000000}
+{"ts_ms":1796200000700,"pid":8700,"tgid":8700,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"connect","daddr":"140.82.112.3","dport":443,"proto":"tcp"}
+{"ts_ms":1796200000705,"pid":8700,"tgid":8700,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"fork","child_tgid":8702}
+{"ts_ms":1796200000710,"pid":8702,"tgid":8702,"ppid":8700,"uid":1000,"gid":1000,"euid":1000,"comm":"git","kind":"exec","filename":"/usr/bin/git","args":["git","fetch"],"dev":2049,"ino":8010,"mtime":1700000000}
+{"ts_ms":1796200000800,"pid":8800,"tgid":8800,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"firefox","kind":"exec","filename":"/usr/lib/firefox/firefox","args":["/usr/lib/firefox/firefox"],"dev":2049,"ino":8011,"mtime":1700000000}
+{"ts_ms":1796200000810,"pid":8800,"tgid":8800,"ppid":7990,"uid":1000,"gid":1000,"euid":1000,"comm":"firefox","kind":"connect","daddr":"2606:4700::6810:84e5","dport":443,"proto":"tcp"}
