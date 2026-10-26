@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::config::{Mode, PolicyConfig};
 use crate::detect::Detection;
-use crate::enrich::{name_in, EnrichedEvent, ProcessTable};
+use crate::enrich::{EnrichedEvent, ProcessTable};
 use crate::event::EventData;
 use crate::rules::ActionKind;
 use crate::util::{inode_of, is_local_ip, normalize_ip};
@@ -385,6 +385,7 @@ pub struct PolicyManager {
     last_pressure_ms: u64,
     pressure: VecDeque<(u64, f64)>,
     agent_tgid: u32,
+    protected_exes: HashSet<(u32, u64)>,
     events: Vec<PolicyEvent>,
 }
 
@@ -397,6 +398,15 @@ impl PolicyManager {
         first_policy_id: u32,
     ) -> anyhow::Result<Self> {
         enforcer.set_enforce(mode == Mode::Enforce)?;
+        // Names and argv are attacker-controlled. Resolve guard identities only
+        // from administrator-owned system locations, never from an event path.
+        let protected_exes = cfg.protected_comms.iter().flat_map(|name| {
+            ["/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/lib/systemd", "/lib/systemd"]
+                .into_iter().filter_map(move |dir| {
+                    if name.contains('/') { return None; }
+                    inode_of(&Path::new(dir).join(name)).ok()
+                })
+        }).collect();
         let mut pm = Self {
             cfg,
             mode,
@@ -410,6 +420,7 @@ impl PolicyManager {
             last_pressure_ms: 0,
             pressure: VecDeque::new(),
             agent_tgid,
+            protected_exes,
             events: Vec::new(),
         };
         pm.apply_posture("startup")?;
@@ -537,7 +548,7 @@ impl PolicyManager {
             if tgid == 2 || p.ppid == 2 {
                 return Some("kernel thread");
             }
-            if name_in(&self.cfg.protected_comms, &p.comm, &p.exe) {
+            if self.protected_exes.contains(&(p.exe_dev, p.exe_ino)) {
                 return Some("protected process (policy.protected_comms)");
             }
         }
@@ -562,12 +573,15 @@ impl PolicyManager {
         if self.risk.get(&tgid).is_some_and(|r| r.killed) {
             return ActionRecord::new(action, target, Outcome::Skipped, "already killed");
         }
-        self.risk.entry(tgid).or_default().killed = true;
         if self.mode == Mode::Monitor {
             return ActionRecord::new(action, target, Outcome::Monitor, "monitor mode: would SIGKILL");
         }
         match self.enforcer.kill(tgid) {
-            Ok(()) => ActionRecord::new(action, target, Outcome::Applied, "SIGKILL"),
+            Ok(()) => {
+                // A dry run or failed syscall must not suppress a future retry.
+                self.risk.entry(tgid).or_default().killed = true;
+                ActionRecord::new(action, target, Outcome::Applied, "SIGKILL")
+            }
             Err(e) => ActionRecord::new(action, target, Outcome::Failed, e.to_string()),
         }
     }
