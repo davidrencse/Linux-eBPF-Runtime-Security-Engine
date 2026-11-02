@@ -264,7 +264,7 @@ fn read_proc_entry(dir: &Path, tgid: u32, now_ms: u64) -> Option<ProcessInfo> {
         // Kernel threads have no exe; keep the comm so rules can see them.
         info.exe = format!("[{}]", info.comm);
     }
-    if let Ok((dev, ino)) = crate::util::inode_of(Path::new(&info.exe)) {
+    if let Ok((dev, ino)) = crate::util::inode_of(&dir.join("exe")) {
         info.exe_dev = dev;
         info.exe_ino = ino;
     }
