@@ -230,14 +230,13 @@ impl Store {
         if self.pending.is_empty() {
             return Ok(0);
         }
-        let batch = std::mem::take(&mut self.pending);
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO events (ts_ms, kind, tgid, ppid, uid, comm, exe, verdict, summary, json)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
-            for e in &batch {
+            for e in &self.pending {
                 stmt.execute(params![
                     e.ts_ms, e.kind, e.tgid, e.ppid, e.uid, e.comm, e.exe, e.verdict, e.summary,
                     e.json
@@ -245,7 +244,10 @@ impl Store {
             }
         }
         tx.commit()?;
-        Ok(batch.len())
+        // Keep the batch until commit succeeds so transient failures can retry.
+        let written = self.pending.len();
+        self.pending.clear();
+        Ok(written)
     }
 
     pub fn insert_alert(&mut self, a: &Alert) -> anyhow::Result<()> {
@@ -473,5 +475,24 @@ fn limit(n: usize) -> i64 {
         -1 // SQLite: no limit
     } else {
         n as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enrich::ProcessTable;
+
+    #[test]
+    fn failed_flush_retains_evidence_for_retry() {
+        let mut store = Store::open_in_memory(StoreMode::All).unwrap();
+        let ev = serde_json::from_str(r#"{"ts_ms":1,"tgid":42,"kind":"exit","exit_code":0}"#).unwrap();
+        store.queue_event(&ProcessTable::new().enrich(ev));
+        store.conn.execute_batch("CREATE TRIGGER fail_insert BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;").unwrap();
+        assert!(store.flush().is_err());
+        assert_eq!(store.pending(), 1, "a failed transaction must not discard evidence");
+        store.conn.execute_batch("DROP TRIGGER fail_insert;").unwrap();
+        assert_eq!(store.flush().unwrap(), 1);
+        assert_eq!(store.counts().unwrap().events, 1);
     }
 }

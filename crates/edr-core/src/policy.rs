@@ -766,6 +766,8 @@ impl PolicyManager {
             };
             let (id, target) = (existing.id, existing.target.clone());
             Self::push(&mut *self.enforcer, &target, id)?;
+            // The evidence database must reflect merged restrictions and TTLs.
+            self.events.push(PolicyEvent::Installed(existing.clone()));
             return Ok((id, true));
         }
 

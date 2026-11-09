@@ -48,3 +48,17 @@ fn protected_system_executable_remains_protected() {
         exe: "/usr/bin/true".into(), exe_dev: dev, exe_ino: ino, ..Default::default() });
     assert!(policy.manual_quarantine(100, &[], None, &procs, 1000).is_err());
 }
+
+#[test]
+fn policy_merge_emits_updated_persistence_record() {
+    use edr_core::policy::{PolicyEvent, Restrict};
+    let mut policy = PolicyManager::new(PolicyConfig::default(), Mode::Enforce,
+        Box::new(RecordingEnforcer::default()), 999, 1).unwrap();
+    let procs = ProcessTable::new();
+    let first = policy.manual_quarantine(100, &[Restrict::Exec], Some(1), &procs, 1000).unwrap();
+    policy.take_events();
+    policy.manual_quarantine(100, &[Restrict::Net], Some(10), &procs, 2000).unwrap();
+    let events = policy.take_events();
+    assert!(events.iter().any(|event| matches!(event, PolicyEvent::Installed(p)
+        if p.id == first.id && p.expires_ms == Some(12_000))));
+}
