@@ -65,6 +65,7 @@ pub struct Handles {
     pub events: MapHandle,
     pub config: MapHandle,
     pub restricted: MapHandle,
+    pub restriction_policies: MapHandle,
     pub blocked_exes: MapHandle,
     pub blocked_dests: MapHandle,
     pub watched_inodes: MapHandle,
@@ -148,6 +149,7 @@ impl Kernel {
             events: h(&m.events)?,
             config: h(&m.config)?,
             restricted: h(&m.restricted)?,
+            restriction_policies: h(&m.restriction_policies)?,
             blocked_exes: h(&m.blocked_exes)?,
             blocked_dests: h(&m.blocked_dests)?,
             watched_inodes: h(&m.watched_inodes)?,
@@ -290,6 +292,8 @@ pub fn dropped_events(h: &Handles) -> u64 {
 pub struct BpfEnforcer {
     config_map: MapHandle,
     restricted: MapHandle,
+    restriction_policies: MapHandle,
+    process_policies: HashMap<u32, u32>,
     blocked_exes: MapHandle,
     blocked_dests: MapHandle,
     cfg: RawConfig,
@@ -301,6 +305,8 @@ impl BpfEnforcer {
         let e = Self {
             config_map: MapHandle::try_from(&h.config).context("cloning map handle")?,
             restricted: MapHandle::try_from(&h.restricted)?,
+            restriction_policies: MapHandle::try_from(&h.restriction_policies)?,
+            process_policies: HashMap::new(),
             blocked_exes: MapHandle::try_from(&h.blocked_exes)?,
             blocked_dests: MapHandle::try_from(&h.blocked_dests)?,
             cfg,
@@ -324,11 +330,37 @@ fn delete<K: Copy>(map: &MapHandle, k: &K) {
 
 impl Enforcer for BpfEnforcer {
     fn restrict_process(&mut self, tgid: u32, flags: u32, policy_id: u32) -> anyhow::Result<()> {
-        put(&self.restricted, &tgid, &Restriction { flags, policy_id })
+        put(&self.restriction_policies, &policy_id, &flags)?;
+        if let Err(err) = put(&self.restricted, &tgid, &Restriction { flags, policy_id }) {
+            if !self.process_policies.values().any(|id| *id == policy_id) {
+                delete(&self.restriction_policies, &policy_id);
+            }
+            return Err(err);
+        }
+        self.process_policies.insert(tgid, policy_id);
+        Ok(())
     }
 
     fn release_process(&mut self, tgid: u32) -> anyhow::Result<()> {
-        delete(&self.restricted, &tgid);
+        let Some(&id) = self.process_policies.get(&tgid) else { return Ok(()); };
+        self.release_process_policy(tgid, id, false)
+    }
+
+    fn release_process_policy(&mut self, tgid: u32, id: u32, _: bool) -> anyhow::Result<()> {
+        // Revoke before scanning: forks racing the scan inherit an inactive ID.
+        // Keep the ID locally until deletion succeeds, even if the parent exited.
+        self.restriction_policies.delete(as_bytes(&id))?;
+        if self.process_policies.get(&tgid) == Some(&id) {
+            self.process_policies.remove(&tgid);
+        }
+        let keys: Vec<_> = self.restricted.keys().take(8192).collect();
+        for key in keys {
+            if let Some(value) = self.restricted.lookup(&key, MapFlags::ANY)? {
+                if value.get(4..8) == Some(as_bytes(&id)) {
+                    self.restricted.delete(&key).ok();
+                }
+            }
+        }
         Ok(())
     }
 
@@ -431,4 +463,29 @@ pub fn spawn_collector(
             }
         })
         .expect("spawning ring buffer thread")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires root and kernel BPF support; loads programs without attaching them"]
+    fn releasing_quarantine_releases_inherited_children() {
+        let kernel = Kernel::load(1, false).unwrap();
+        let handles = kernel.handles().unwrap();
+        let mut enforcer = BpfEnforcer::new(&handles, RawConfig::default(), false).unwrap();
+        enforcer.restrict_process(100, 3, 7).unwrap();
+        // sched_process_fork copies this exact map value into the child.
+        put(&handles.restricted, &101u32, &Restriction { flags: 3, policy_id: 7 }).unwrap();
+        enforcer.restrict_process(102, 1, 8).unwrap();
+        // The exit hook can remove the parent's entry before user space reacts.
+        handles.restricted.delete(as_bytes(&100u32)).unwrap();
+        enforcer.release_process(100).unwrap();
+        assert!(handles.restricted.lookup(as_bytes(&101u32), MapFlags::ANY).unwrap().is_none(),
+            "an inherited child must not remain quarantined after release");
+        assert!(handles.restriction_policies.lookup(as_bytes(&7u32), MapFlags::ANY).unwrap().is_none());
+        assert!(handles.restricted.lookup(as_bytes(&102u32), MapFlags::ANY).unwrap().is_some(),
+            "a separately quarantined descendant keeps its own policy");
+    }
 }

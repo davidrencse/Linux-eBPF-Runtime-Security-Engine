@@ -134,6 +134,9 @@ impl Posture {
 pub trait Enforcer: Send {
     fn restrict_process(&mut self, tgid: u32, flags: u32, policy_id: u32) -> anyhow::Result<()>;
     fn release_process(&mut self, tgid: u32) -> anyhow::Result<()>;
+    fn release_process_policy(&mut self, tgid: u32, _id: u32, parent_exited: bool) -> anyhow::Result<()> {
+        if parent_exited { Ok(()) } else { self.release_process(tgid) }
+    }
     fn block_exec(&mut self, dev: u32, ino: u64, policy_id: u32) -> anyhow::Result<()>;
     fn unblock_exec(&mut self, dev: u32, ino: u64) -> anyhow::Result<()>;
     fn block_dest(&mut self, addr: IpAddr, port: u16, policy_id: u32) -> anyhow::Result<()>;
@@ -377,6 +380,7 @@ pub struct PolicyManager {
     mode: Mode,
     enforcer: Box<dyn Enforcer>,
     policies: BTreeMap<u32, Policy>,
+    exited_policy_parents: HashSet<u32>,
     next_id: u32,
     risk: HashMap<u32, RiskEntry>,
     auto_posture: Posture,
@@ -412,6 +416,7 @@ impl PolicyManager {
             mode,
             enforcer,
             policies: BTreeMap::new(),
+            exited_policy_parents: HashSet::new(),
             next_id: first_policy_id.max(1),
             risk: HashMap::new(),
             auto_posture: Posture::Normal,
@@ -608,8 +613,11 @@ impl PolicyManager {
             comm,
             restrict: restrict.to_vec(),
         };
-        self.risk.entry(tgid).or_default().quarantined = true;
-        self.install_record(action, target, ttl_secs, origin, alert_id, now_ms)
+        let record = self.install_record(action, target, ttl_secs, origin, alert_id, now_ms);
+        if matches!(record.outcome, Outcome::Applied | Outcome::Monitor) {
+            self.risk.entry(tgid).or_default().quarantined = true;
+        }
+        record
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -744,10 +752,11 @@ impl PolicyManager {
     ) -> anyhow::Result<(u32, bool)> {
         let expires_ms = ttl_secs.filter(|t| *t > 0).map(|t| now_ms + t * 1000);
 
-        if let Some(existing) = self
+        if let Some(mut existing) = self
             .policies
-            .values_mut()
-            .find(|p| p.target.same_key(&target))
+            .values()
+            .find(|p| !self.exited_policy_parents.contains(&p.id) && p.target.same_key(&target))
+            .cloned()
         {
             if let (
                 PolicyTarget::Process { restrict: have, .. },
@@ -768,6 +777,7 @@ impl PolicyManager {
             Self::push(&mut *self.enforcer, &target, id)?;
             // The evidence database must reflect merged restrictions and TTLs.
             self.events.push(PolicyEvent::Installed(existing.clone()));
+            self.policies.insert(id, existing);
             return Ok((id, true));
         }
 
@@ -800,23 +810,31 @@ impl PolicyManager {
     fn remove(&mut self, id: u32, why: &str) -> anyhow::Result<Policy> {
         let policy = self
             .policies
-            .remove(&id)
+            .get(&id)
+            .cloned()
             .with_context(|| format!("no active policy {id}"))?;
         let res = match &policy.target {
-            PolicyTarget::Process { tgid, .. } => self.enforcer.release_process(*tgid),
+            PolicyTarget::Process { tgid, .. } => self.enforcer.release_process_policy(*tgid, id, self.exited_policy_parents.contains(&id)),
             PolicyTarget::Executable { dev, ino, .. } => self.enforcer.unblock_exec(*dev, *ino),
             PolicyTarget::Destination { addr, port } => self.enforcer.unblock_dest(*addr, *port),
         };
+        // Keep failed removals visible and retryable; never claim a revoke
+        // succeeded while the kernel may still enforce it.
+        res?;
+        self.policies.remove(&id);
+        let parent_exited = self.exited_policy_parents.remove(&id);
         if let PolicyTarget::Process { tgid, .. } = &policy.target {
+            if !parent_exited {
             if let Some(r) = self.risk.get_mut(tgid) {
                 r.quarantined = false;
+            }
             }
         }
         self.events.push(PolicyEvent::Removed {
             policy: policy.clone(),
             why: why.to_string(),
         });
-        res.map(|_| policy)
+        Ok(policy)
     }
 
     fn add_risk(&mut self, tgid: u32, points: f64, now_ms: u64) -> f64 {
@@ -1002,9 +1020,9 @@ impl PolicyManager {
             .filter(|p| matches!(p.target, PolicyTarget::Process { tgid: t, .. } if t == tgid))
             .map(|p| p.id)
             .collect();
-        for id in ids {
-            let _ = self.remove(id, "process exited");
-        }
+        // Descendants still inherit this policy. Keep it until TTL/release,
+        // and prevent a reused parent PID from merging into the old family.
+        self.exited_policy_parents.extend(ids);
         self.risk.remove(&tgid);
     }
 
