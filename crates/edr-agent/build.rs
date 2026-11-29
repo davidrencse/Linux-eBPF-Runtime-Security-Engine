@@ -1,11 +1,3 @@
-//! Compiles src/bpf/edr.bpf.c with clang and generates the libbpf-rs
-//! skeleton. Needs clang with the BPF target (Arch: `pacman -S clang`).
-//!
-//! Kernel type definitions come from the pinned `vmlinux` crate. To build
-//! against headers generated from your own kernel instead:
-//!   bpftool btf dump file /sys/kernel/btf/vmlinux format c > /some/dir/vmlinux.h
-//!   EDR_VMLINUX_DIR=/some/dir cargo build --release
-
 fn main() {
     #[cfg(feature = "bpf")]
     bpf::build();
@@ -43,7 +35,7 @@ mod bpf {
             "-I".into(),
             vmlinux_dir.into_os_string(),
             format!("-D__TARGET_ARCH_{target_arch}").into(),
-            // Newer vmlinux.h files contain anonymous tagged struct members.
+
             "-fms-extensions".into(),
             "-Wno-microsoft-anon-tag".into(),
             "-Wno-unknown-warning-option".into(),

@@ -1,5 +1,3 @@
-//! `edr` — Linux eBPF runtime security engine: agent daemon and management CLI.
-
 use anyhow::{bail, Context as _};
 use clap::{Parser, Subcommand};
 use std::net::IpAddr;
@@ -19,7 +17,7 @@ use edr_core::Config;
 #[cfg(feature = "bpf")]
 mod bpf;
 mod check;
-// The server half of `control` and the raw decoder are only used by the daemon.
+
 #[cfg_attr(not(feature = "bpf"), allow(dead_code))]
 mod control;
 #[cfg(feature = "bpf")]
@@ -33,13 +31,13 @@ const DEFAULT_CONFIG: &str = "/etc/edr/edr.toml";
 #[derive(Parser)]
 #[command(name = "edr", version, about = "Linux eBPF runtime security engine (EDR)")]
 struct Cli {
-    /// Agent configuration file (defaults are used if it does not exist).
+
     #[arg(short, long, global = true, default_value = DEFAULT_CONFIG)]
     config: PathBuf,
-    /// Control socket (overrides the config).
+
     #[arg(long, global = true)]
     socket: Option<PathBuf>,
-    /// Evidence database (overrides the config).
+
     #[arg(long, global = true)]
     db: Option<PathBuf>,
     #[command(subcommand)]
@@ -48,30 +46,30 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Run the agent: load eBPF sensors, detect, respond, record (root).
+
     Run {
-        /// Install policies but only audit in the kernel; never kill.
+
         #[arg(long)]
         monitor: bool,
-        /// Use observe-only fentry hooks even if BPF LSM is available.
+
         #[arg(long)]
         no_lsm: bool,
-        /// Also write every event to this JSONL file (replayable).
+
         #[arg(long)]
         record: Option<PathBuf>,
     },
-    /// Check whether this kernel can run the agent.
+
     Check,
-    /// Live agent status: mode, posture, counters, riskiest processes.
+
     Status {
         #[arg(long)]
         json: bool,
     },
-    /// List recent alerts from the evidence store.
+
     Alerts {
         #[arg(short = 'n', long, default_value_t = 25)]
         limit: usize,
-        /// Minimum severity: info, low, medium, high, critical.
+
         #[arg(short, long)]
         severity: Option<String>,
         #[arg(long)]
@@ -81,113 +79,113 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Show one alert with its response, context and evidence trail.
+
     Alert {
         id: String,
         #[arg(long)]
         json: bool,
     },
-    /// List stored events.
+
     Events {
         #[arg(short = 'n', long, default_value_t = 50)]
         limit: usize,
-        /// exec, connect, file_open, unlink, rename, ptrace, module_load, ...
+
         #[arg(short, long)]
         kind: Option<String>,
         #[arg(long)]
         pid: Option<u32>,
-        /// Only events the kernel blocked or audited.
+
         #[arg(long)]
         blocked: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Inspect and change dynamic policies.
+
     Policy {
         #[command(subcommand)]
         cmd: PolicyCmd,
     },
-    /// SIGKILL a process through the agent.
+
     Kill { pid: u32 },
-    /// Show or set the system posture (normal, elevated, lockdown, auto).
+
     Posture {
         level: Option<String>,
-        /// Revert to automatic after this many seconds.
+
         #[arg(long)]
         ttl: Option<u64>,
     },
-    /// Switch between enforce and monitor mode at runtime.
+
     Mode { mode: String },
-    /// Processes ranked by accumulated risk score.
+
     Risk {
         #[arg(short = 'n', long, default_value_t = 20)]
         limit: usize,
     },
-    /// Agent/operator audit log (starts, posture changes, manual actions).
+
     Audit {
         #[arg(short = 'n', long, default_value_t = 30)]
         limit: usize,
     },
-    /// List (and validate) detection rules.
+
     Rules {
-        /// Rule file to validate instead of the configured one.
+
         #[arg(long)]
         file: Option<PathBuf>,
     },
-    /// Run a recorded JSONL event stream through the engine (no root needed).
+
     Replay {
         file: PathBuf,
-        /// Rule file (default: configured/built-in rules).
+
         #[arg(long)]
         rules: Option<PathBuf>,
-        /// Print alerts as JSON lines.
+
         #[arg(long)]
         json: bool,
-        /// Fail if the file's `# expect:` directives are not met.
+
         #[arg(long)]
         check: bool,
-        /// Simulate monitor mode.
+
         #[arg(long)]
         monitor: bool,
     },
-    /// Stop the agent (the only way when self-protection blocks signals).
+
     Shutdown,
 }
 
 #[derive(Subcommand)]
 enum PolicyCmd {
-    /// Active policies (or the full history with --all).
+
     List {
         #[arg(long)]
         all: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Restrict a running process (and its future children).
+
     Quarantine {
         pid: u32,
-        /// Comma-separated: exec,net,write (default from config).
+
         #[arg(long, value_delimiter = ',')]
         restrict: Vec<String>,
         #[arg(long)]
         ttl: Option<u64>,
     },
-    /// Deny execution of a file (by inode — renames/copies of the path don't help).
+
     BlockExec {
         path: PathBuf,
         #[arg(long)]
         ttl: Option<u64>,
     },
-    /// Deny outbound connections to an address.
+
     BlockIp {
         addr: IpAddr,
-        /// Only this port (default: all ports).
+
         #[arg(long, default_value_t = 0)]
         port: u16,
         #[arg(long)]
         ttl: Option<u64>,
     },
-    /// Remove a policy by id.
+
     Release { id: u32 },
 }
 

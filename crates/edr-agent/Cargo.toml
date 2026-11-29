@@ -12,8 +12,6 @@ path = "src/main.rs"
 
 [features]
 default = ["bpf"]
-# Kernel sensors + enforcement. Without it the binary still builds and can
-# replay recorded events and query the evidence store (handy on non-Linux).
 bpf = ["dep:libbpf-rs", "dep:libbpf-cargo", "dep:vmlinux"]
 
 [dependencies]

@@ -1,8 +1,3 @@
-//! `edr run`: the agent daemon.
-//!
-//! Threads: ring-buffer collector → engine (this thread) ← control socket.
-//! The engine thread owns all state, so nothing needs locking.
-
 use anyhow::{bail, Context as _};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -43,7 +38,7 @@ enum Msg {
 }
 
 pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
-    // SAFETY: geteuid has no preconditions.
+
     if unsafe { libc::geteuid() } != 0 {
         bail!("the agent needs root (CAP_BPF + CAP_SYS_ADMIN) — try: sudo edr run");
     }
@@ -56,10 +51,9 @@ pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
     let rules = load_rules(cfg.agent.rules.as_deref())?;
     let store = Store::open(&cfg.db_path(), &cfg.storage)?;
 
-    // ---- kernel side ----
     let mut kernel = Kernel::load(cfg.agent.ringbuf_mb, !opts.no_lsm)?;
     let handles = kernel.handles()?;
-    // SAFETY: getpid has no preconditions.
+
     let agent_tgid = unsafe { libc::getpid() } as u32;
     let raw_cfg = RawConfig {
         agent_tgid,
@@ -67,8 +61,7 @@ pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
         posture: 0,
         self_protect: cfg.agent.self_protect as u32,
     };
-    // The config map must name the agent before anything attaches, or the
-    // agent would trace (and potentially police) itself.
+
     let enforcer = BpfEnforcer::new(&handles, raw_cfg, kernel.can_block())?;
     let protect = if cfg.agent.self_protect {
         bpf::protected_files(&cfg, &opts.config_path)
@@ -106,7 +99,6 @@ pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
         log::warn!("sensor {name} unavailable: {err}");
     }
 
-    // ---- threads ----
     let (tx, rx) = mpsc::channel::<Msg>();
     let stop = Arc::new(AtomicBool::new(false));
 
@@ -141,7 +133,6 @@ pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
         });
     }
 
-    // SAFETY: installing a handler that only touches an atomic.
     unsafe {
         libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
@@ -201,6 +192,6 @@ pub fn run(mut cfg: Config, opts: RunOptions) -> anyhow::Result<()> {
     engine.shutdown(now_ms());
     std::fs::remove_file(&cfg.agent.socket).ok();
     let _ = collector.join();
-    drop(kernel); // detaches every program; all policies vanish with the maps
+    drop(kernel);
     result
 }

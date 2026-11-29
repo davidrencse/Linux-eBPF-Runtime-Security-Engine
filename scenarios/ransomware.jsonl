@@ -1,5 +1,3 @@
-# A binary run from ~/Downloads renames 60 documents to *.locked in under five seconds.
-# The extension rule trips after 5 files, the burst rule after 50.
 # expect: EDR-1502 EDR-1501
 # expect-kernel: kill pid=6000, block_exec dev=2049 ino=909090
 {"ts_ms":1796200000000,"pid":6000,"tgid":6000,"ppid":5990,"uid":1000,"gid":1000,"euid":1000,"comm":"invoice-viewer","kind":"exec","filename":"/home/alice/Downloads/invoice-viewer","args":["./invoice-viewer"],"dev":2049,"ino":909090,"mtime":1700000000}

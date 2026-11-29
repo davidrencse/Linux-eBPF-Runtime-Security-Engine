@@ -1,5 +1,3 @@
-//! Unix-socket transport for the management protocol in `edr_core::control`.
-
 use anyhow::Context as _;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -12,8 +10,6 @@ use edr_core::control::{Request, Response};
 
 pub type ControlMsg = (Request, Sender<Response>);
 
-/// Listen on `path` (mode 0600, root only) and forward each request to the
-/// engine thread, which replies on the provided channel.
 pub fn serve(path: &Path, tx: Sender<ControlMsg>) -> anyhow::Result<()> {
     if path.exists() {
         if UnixStream::connect(path).is_ok() {

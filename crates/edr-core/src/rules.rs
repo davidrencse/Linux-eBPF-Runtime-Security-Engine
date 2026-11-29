@@ -1,21 +1,3 @@
-//! Declarative detection rules (TOML).
-//!
-//! ```toml
-//! [[rule]]
-//! id = "EDR-1001"
-//! name = "Reverse shell"
-//! severity = "critical"
-//! events = ["exec"]
-//! [rule.match]
-//! exe = ["*/bash", "*/sh"]
-//! exec_flags = ["stdin_socket", "stdout_socket"]
-//! [rule.response]
-//! actions = ["kill", "block_dest"]
-//! ```
-//!
-//! Every condition that is present must hold; list-valued conditions match
-//! if *any* entry matches. Globs use `*` and `?`.
-
 use anyhow::{bail, Context as _};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -40,8 +22,7 @@ pub enum Severity {
 }
 
 impl Severity {
-    /// Risk points this severity contributes to a process and to the
-    /// system-wide posture pressure.
+
     pub fn points(&self) -> f64 {
         match self {
             Self::Info => 0.0,
@@ -84,16 +65,16 @@ impl fmt::Display for Severity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionKind {
-    /// SIGKILL the offending process.
+
     Kill,
-    /// SIGKILL its parent (e.g. the interpreter that spawned a reverse shell).
+
     KillParent,
-    /// Restrict the process (and, in-kernel, its future children).
+
     Quarantine,
     QuarantineParent,
-    /// Put the executable's inode on the kernel exec deny-list.
+
     BlockExec,
-    /// Put the remote address on the kernel connect deny-list.
+
     BlockDest,
 }
 
@@ -133,33 +114,33 @@ pub enum OpenFlag {
 pub struct Conditions {
     pub comm: Vec<String>,
     pub not_comm: Vec<String>,
-    /// Process executable (for exec events: the new image).
+
     pub exe: Vec<String>,
     pub not_exe: Vec<String>,
     pub parent_comm: Vec<String>,
     pub not_parent_comm: Vec<String>,
     pub parent_exe: Vec<String>,
     pub not_parent_exe: Vec<String>,
-    /// Any ancestor (parent, grandparent, ...) has one of these comms.
+
     pub ancestor_comm: Vec<String>,
-    /// File path(s) the event touches.
+
     pub path: Vec<String>,
     pub not_path: Vec<String>,
     pub path_regex: Option<String>,
-    /// Rename destination only.
+
     pub new_path_regex: Option<String>,
-    /// Space-joined argv of the process.
+
     pub cmdline_regex: Option<String>,
     pub uid: Vec<u32>,
     pub not_uid: Vec<u32>,
-    /// File events: true = modifying (write-open, unlink, rename).
+
     pub write: Option<bool>,
     pub open_flags: Vec<OpenFlag>,
     pub dport: Vec<u16>,
     pub daddr: Vec<String>,
     pub not_daddr: Vec<String>,
     pub exec_flags: Vec<ExecFlag>,
-    /// Exec of a binary modified within this many seconds (dropper).
+
     pub exe_modified_within_secs: Option<u64>,
     pub process_has_network: Option<bool>,
     pub parent_has_network: Option<bool>,
@@ -190,7 +171,7 @@ pub struct Threshold {
 #[serde(default, deny_unknown_fields)]
 pub struct Response {
     pub actions: Vec<ActionKind>,
-    /// Restrictions for quarantine actions (default from config).
+
     pub restrict: Vec<Restrict>,
     pub ttl_secs: Option<u64>,
 }
@@ -226,7 +207,6 @@ struct RuleFile {
     rules: Vec<RuleSpec>,
 }
 
-/// A rule with its regexes and CIDRs compiled.
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub spec: RuleSpec,
@@ -272,7 +252,6 @@ impl Rule {
         &self.spec.id
     }
 
-    /// Stateless match of a single event. Thresholds are applied by the detector.
     pub fn matches(&self, en: &EnrichedEvent) -> bool {
         let ev = &en.event;
         let ctx = &en.ctx;
@@ -282,7 +261,6 @@ impl Rule {
             return false;
         }
 
-        // Lists: empty = no constraint.
         let any = |pats: &[String], v: &str| pats.is_empty() || any_glob(pats, v);
         let none = |pats: &[String], v: &str| pats.is_empty() || !any_glob(pats, v);
 

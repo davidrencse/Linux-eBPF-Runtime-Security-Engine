@@ -1,7 +1,3 @@
-//! The engine: wires enrichment → detection → policy → storage, and serves
-//! the control API. The agent feeds it kernel events; `edr replay` feeds it
-//! recorded ones. Both go through exactly this code.
-
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -47,7 +43,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// `sensor` describes how events are collected (shown in status).
+
     pub fn new(
         cfg: Config,
         rules: Vec<Rule>,
@@ -99,7 +95,6 @@ impl Engine {
         Ok(engine)
     }
 
-    /// Seed the process table from /proc so pre-existing processes enrich.
     pub fn bootstrap(&mut self, proc_root: &Path, passwd: &Path) -> usize {
         self.procs.load_users(passwd);
         self.procs.scan_proc(proc_root, now_ms())
@@ -122,7 +117,6 @@ impl Engine {
         format!("{:x}{:04x}", ts_ms, self.alert_seq & 0xffff)
     }
 
-    /// Run one event through the pipeline; returns the alerts it raised.
     pub fn handle(&mut self, ev: Event) -> Vec<Alert> {
         let now = ev.ts_ms;
         self.stats.events += 1;
@@ -141,8 +135,6 @@ impl Engine {
         let exited = matches!(ev.data, EventData::Exit { .. });
         let en = self.procs.enrich(ev);
 
-        // Each event is logged for its process and for its parent, so the
-        // parent's buffer is a short session log of everything it spawned.
         let cap = self.cfg.storage.evidence_per_process.max(1);
         let ppid = en.event.ppid;
         for owner in [Some(tgid), (ppid > 1 && ppid != tgid).then_some(ppid)].into_iter().flatten() {
@@ -207,8 +199,6 @@ impl Engine {
         alerts
     }
 
-    /// The process's own recent events merged with its parent's session
-    /// log (siblings, the fork that created it), oldest first.
     fn evidence_for(&self, tgid: u32, ppid: u32) -> Vec<Event> {
         let mut all: Vec<&Event> = Vec::new();
         for owner in [tgid, ppid] {
@@ -258,8 +248,6 @@ impl Engine {
         }
     }
 
-    /// Periodic work: policy TTLs, risk decay, posture cool-down, flushing
-    /// buffered events and retention.
     pub fn tick(&mut self, now: u64) {
         self.policy.tick(now);
         self.persist_policy_events(now);
@@ -431,7 +419,6 @@ impl Engine {
     }
 }
 
-/// Pretty one-line alert for logs and the replay report.
 pub fn format_alert(a: &Alert) -> String {
     let mut line = format!(
         "[{}] {} {} — {}({}) {}",

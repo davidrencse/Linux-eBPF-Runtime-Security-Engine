@@ -1,0 +1,54 @@
+TLC2 Version 2026.12.06.053005 (rev: ee917f6)
+Running breadth-first search Model-Checking with fp 53 and seed -2164863779660986144 with 1 worker on 20 cores with 3572MB heap and 64MB offheap memory [pid: 6572] (Windows 11 10.0 amd64, Eclipse Adoptium 17.0.8.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file C:\Users\david\AppData\Local\Temp\tmpxb4bg35i\Quarantine.tla
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\Naturals.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\FiniteSets.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\TLC.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\_TLCTrace.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\Sequences.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\TLCExt.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-12082298852189335917\Integers.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module Quarantine
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module Quarantine
+Starting... (2026-12-06 09:59:23)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-06 09:59:23.
+Error: Invariant RevocationWins is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ revoked = {}
+/\ owner = (p1 :> none @@ p2 :> none @@ p3 :> none)
+/\ lastKillAllowed = TRUE
+/\ enforce = FALSE
+/\ active = {}
+/\ killed = {}
+
+State 2: <Install(p1,policy1) line 13, col 5 to line 16, col 62 of module Quarantine>
+/\ revoked = {}
+/\ owner = (p1 :> policy1 @@ p2 :> none @@ p3 :> none)
+/\ lastKillAllowed = TRUE
+/\ enforce = FALSE
+/\ active = {policy1}
+/\ killed = {}
+
+State 3: <Revoke(policy1) line 22, col 5 to line 25, col 60 of module Quarantine>
+/\ revoked = {policy1}
+/\ owner = (p1 :> policy1 @@ p2 :> none @@ p3 :> none)
+/\ lastKillAllowed = TRUE
+/\ enforce = FALSE
+/\ active = {policy1}
+/\ killed = {}
+
+30 states generated, 15 distinct states found, 12 states left on queue.
+The depth of the complete state graph search is 3.
+Finished in 01s at (2026-12-06 09:59:23)
+Trace exploration spec path: .\Quarantine_TTrace_1796569162.tla

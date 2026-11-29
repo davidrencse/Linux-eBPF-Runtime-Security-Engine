@@ -1,6 +1,3 @@
-//! Detection engine: runs every rule over each enriched event, applies
-//! sliding-window thresholds and de-duplicates repeat alerts.
-
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 
@@ -9,11 +6,8 @@ use crate::event::Event;
 use crate::policy::{ActionRecord, Posture};
 use crate::rules::{GroupBy, Response, Rule, Severity};
 
-/// The same rule firing for the same process within this window is
-/// counted, not re-alerted.
 const DEDUP_WINDOW_MS: u64 = 60_000;
 
-/// A rule hit, before the policy manager has responded to it.
 #[derive(Debug, Clone)]
 pub struct Detection {
     pub rule_id: String,
@@ -22,7 +16,7 @@ pub struct Detection {
     pub severity: Severity,
     pub mitre: Option<String>,
     pub response: Response,
-    /// For threshold rules: how many events tripped it.
+
     pub count: u32,
 }
 
@@ -42,7 +36,7 @@ pub struct Alert {
     pub summary: String,
     pub event: Event,
     pub context: Context,
-    /// Recent events of the same process, oldest first.
+
     pub evidence: Vec<Event>,
     pub actions: Vec<ActionRecord>,
     pub risk_score: f64,
@@ -52,9 +46,9 @@ pub struct Alert {
 #[derive(Default)]
 pub struct Detector {
     rules: Vec<Rule>,
-    /// (rule index, group key) -> hit timestamps inside the window.
+
     windows: HashMap<(usize, String), VecDeque<u64>>,
-    /// (rule index, tgid) -> last alert time.
+
     last_fired: HashMap<(usize, u32), u64>,
     pub suppressed: u64,
 }
@@ -96,7 +90,7 @@ impl Detector {
                     continue;
                 }
                 count = window.len() as u32;
-                // Start a fresh window so a sustained burst alerts once per window.
+
                 window.clear();
             }
 
@@ -122,7 +116,6 @@ impl Detector {
         out
     }
 
-    /// Forget dedup and window state older than any window could need.
     pub fn gc(&mut self, now_ms: u64) {
         self.last_fired
             .retain(|_, &mut t| now_ms.saturating_sub(t) < DEDUP_WINDOW_MS);
@@ -188,7 +181,7 @@ window_secs = 10
             let en = t.enrich(rename(1_000 + i as u64 * 100, 50, i));
             fired += d.evaluate(&en).len();
         }
-        // 5 events trip it, then dedup suppresses the second full window.
+
         assert_eq!(fired, 1);
         assert_eq!(d.suppressed, 1);
     }
@@ -198,7 +191,7 @@ window_secs = 10
         let mut d = Detector::new(parse_rules(RULES).unwrap());
         let mut t = ProcessTable::new();
         let mut fired = 0;
-        // One rename every 3 s never accumulates 5 inside 10 s.
+
         for i in 0..10 {
             let en = t.enrich(rename(i as u64 * 3_000, 50, i));
             fired += d.evaluate(&en).len();

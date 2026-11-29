@@ -1,19 +1,3 @@
-//! Dynamic policy manager — the adaptive part of the engine.
-//!
-//! Three feedback loops turn observations into kernel restrictions:
-//!
-//! 1. **Rule responses.** A rule can ask for `kill`, `quarantine`,
-//!    `block_exec`, `block_dest` (and parent variants). Each becomes a
-//!    [`Policy`] with a TTL, pushed into BPF maps through the [`Enforcer`].
-//! 2. **Per-process risk.** Every alert adds severity points to the process
-//!    (and half to its parent). Scores decay with a half-life; crossing
-//!    `quarantine_score` or `kill_score` escalates even when no single rule
-//!    asked for it.
-//! 3. **System posture.** Alert pressure across the whole host raises the
-//!    posture Normal → Elevated → Lockdown, which flips kernel-wide controls
-//!    (no exec from /tmp, no ptrace, no module or foreign BPF loads). After a
-//!    quiet cool-down it steps back down one level at a time.
-
 use anyhow::{bail, Context as _};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -28,7 +12,6 @@ use crate::event::EventData;
 use crate::rules::ActionKind;
 use crate::util::{inode_of, is_local_ip, normalize_ip};
 
-// Bit values mirror RESTRICT_* / POSTURE_* in src/bpf/edr.h.
 pub const RESTRICT_EXEC: u32 = 1 << 0;
 pub const RESTRICT_NET: u32 = 1 << 1;
 pub const RESTRICT_WRITE: u32 = 1 << 2;
@@ -74,13 +57,13 @@ pub fn restrict_from_bits(bits: u32) -> Vec<Restrict> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PostureControl {
-    /// Deny exec of anything under `untrusted_exec_dirs`.
+
     UntrustedExec,
-    /// Deny kernel module loading.
+
     Modules,
-    /// Deny ptrace attach.
+
     Ptrace,
-    /// Deny bpf(BPF_PROG_LOAD) by anyone but the agent.
+
     Bpf,
 }
 
@@ -130,7 +113,6 @@ impl Posture {
     }
 }
 
-/// Where policies land. The agent implements this over BPF maps.
 pub trait Enforcer: Send {
     fn restrict_process(&mut self, tgid: u32, flags: u32, policy_id: u32) -> anyhow::Result<()>;
     fn release_process(&mut self, tgid: u32) -> anyhow::Result<()>;
@@ -144,7 +126,7 @@ pub trait Enforcer: Send {
     fn set_posture(&mut self, controls: u32) -> anyhow::Result<()>;
     fn set_enforce(&mut self, enforce: bool) -> anyhow::Result<()>;
     fn kill(&mut self, tgid: u32) -> anyhow::Result<()>;
-    /// False when BPF LSM is unavailable and the kernel can only observe.
+
     fn can_block(&self) -> bool {
         true
     }
@@ -161,7 +143,6 @@ pub struct RecordedState {
     pub killed: Vec<u32>,
 }
 
-/// In-memory enforcer for replay and tests. Clones share state.
 #[derive(Clone, Default)]
 pub struct RecordingEnforcer {
     pub state: Arc<Mutex<RecordedState>>,
@@ -258,7 +239,7 @@ pub enum PolicyTarget {
     },
     Destination {
         addr: IpAddr,
-        /// 0 = every port.
+
         port: u16,
     },
 }
@@ -317,7 +298,7 @@ pub struct Policy {
     pub target: PolicyTarget,
     pub created_ms: u64,
     pub expires_ms: Option<u64>,
-    /// Why it exists: a rule, an escalation, or an operator.
+
     pub origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert_id: Option<String>,
@@ -326,11 +307,11 @@ pub struct Policy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    /// Done, and the kernel enforces it.
+
     Applied,
-    /// Recorded/installed but only audited (monitor mode or no BPF LSM).
+
     Monitor,
-    /// Deliberately not done (guard rail); see detail.
+
     Skipped,
     Failed,
 }
@@ -358,7 +339,6 @@ impl ActionRecord {
     }
 }
 
-/// Changes that happen outside an alert, for the evidence store.
 #[derive(Debug, Clone)]
 pub enum PolicyEvent {
     Installed(Policy),
@@ -402,8 +382,7 @@ impl PolicyManager {
         first_policy_id: u32,
     ) -> anyhow::Result<Self> {
         enforcer.set_enforce(mode == Mode::Enforce)?;
-        // Names and argv are attacker-controlled. Resolve guard identities only
-        // from administrator-owned system locations, never from an event path.
+
         let protected_exes = cfg.protected_comms.iter().flat_map(|name| {
             ["/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/lib/systemd", "/lib/systemd"]
                 .into_iter().filter_map(move |dir| {
@@ -474,8 +453,6 @@ impl PolicyManager {
         std::mem::take(&mut self.events)
     }
 
-    /// React to a detection: rule-requested actions, then risk escalation,
-    /// then posture. Returns what was done and the process's new risk score.
     pub fn respond(
         &mut self,
         det: &Detection,
@@ -535,7 +512,7 @@ impl PolicyManager {
         }
         recs.extend(self.escalate(ev.tgid, Some(&ev.data), procs, alert_id, now_ms));
         if ev.ppid > 1 {
-            // A parent whose children keep misbehaving gets contained too.
+
             recs.extend(self.escalate(ev.ppid, None, procs, alert_id, now_ms));
         }
         recs.extend(self.add_pressure(points, now_ms));
@@ -583,7 +560,7 @@ impl PolicyManager {
         }
         match self.enforcer.kill(tgid) {
             Ok(()) => {
-                // A dry run or failed syscall must not suppress a future retry.
+
                 self.risk.entry(tgid).or_default().killed = true;
                 ActionRecord::new(action, target, Outcome::Applied, "SIGKILL")
             }
@@ -645,7 +622,7 @@ impl PolicyManager {
         if ino == 0 {
             return ActionRecord::new(action, path, Outcome::Skipped, "executable inode unknown");
         }
-        // Use the resolved exe for the prefix check; exec filenames can be relative.
+
         let resolved = if proc_exe.starts_with('/') { &proc_exe } else { &path };
         if self
             .cfg
@@ -702,7 +679,7 @@ impl PolicyManager {
                 "loopback/unspecified addresses are never blocked",
             );
         }
-        // Block the host on every port: the C2 is the threat, not the port.
+
         let target = PolicyTarget::Destination { addr, port: 0 };
         self.install_record("block_dest", target, ttl_secs, origin, Some(alert_id), now_ms)
     }
@@ -741,7 +718,6 @@ impl PolicyManager {
         }
     }
 
-    /// Install (or merge into) a policy and push it to the enforcer.
     pub fn install(
         &mut self,
         target: PolicyTarget,
@@ -775,7 +751,7 @@ impl PolicyManager {
             };
             let (id, target) = (existing.id, existing.target.clone());
             Self::push(&mut *self.enforcer, &target, id)?;
-            // The evidence database must reflect merged restrictions and TTLs.
+
             self.events.push(PolicyEvent::Installed(existing.clone()));
             self.policies.insert(id, existing);
             return Ok((id, true));
@@ -818,8 +794,7 @@ impl PolicyManager {
             PolicyTarget::Executable { dev, ino, .. } => self.enforcer.unblock_exec(*dev, *ino),
             PolicyTarget::Destination { addr, port } => self.enforcer.unblock_dest(*addr, *port),
         };
-        // Keep failed removals visible and retryable; never claim a revoke
-        // succeeded while the kernel may still enforce it.
+
         res?;
         self.policies.remove(&id);
         let parent_exited = self.exited_policy_parents.remove(&id);
@@ -970,7 +945,6 @@ impl PolicyManager {
         Ok(())
     }
 
-    /// Periodic housekeeping: expire policies, decay risk, relax posture.
     pub fn tick(&mut self, now_ms: u64) {
         let expired: Vec<u32> = self
             .policies
@@ -1003,7 +977,7 @@ impl PolicyManager {
             && now_ms.saturating_sub(self.last_pressure_ms) >= cooldown
         {
             self.auto_posture = self.auto_posture.lower();
-            self.last_pressure_ms = now_ms; // the next step down needs another quiet period
+            self.last_pressure_ms = now_ms;
             let why = format!("no alert pressure for {}s", self.cfg.posture_cooldown_secs);
             if let Err(e) = self.apply_posture(&why) {
                 log::warn!("relaxing posture: {e:#}");
@@ -1011,8 +985,6 @@ impl PolicyManager {
         }
     }
 
-    /// A process exited: its quarantine is moot (the kernel already dropped
-    /// the map entry) and its risk no longer matters.
     pub fn on_exit(&mut self, tgid: u32) {
         let ids: Vec<u32> = self
             .policies
@@ -1020,13 +992,10 @@ impl PolicyManager {
             .filter(|p| matches!(p.target, PolicyTarget::Process { tgid: t, .. } if t == tgid))
             .map(|p| p.id)
             .collect();
-        // Descendants still inherit this policy. Keep it until TTL/release,
-        // and prevent a reused parent PID from merging into the old family.
+
         self.exited_policy_parents.extend(ids);
         self.risk.remove(&tgid);
     }
-
-    // ---- operator API (control socket) ----
 
     pub fn manual_quarantine(
         &mut self,

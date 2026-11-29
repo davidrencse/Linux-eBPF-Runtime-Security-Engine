@@ -1,7 +1,3 @@
-//! Evidence store: SQLite (WAL) holding events, alerts, policy history and
-//! an audit log of agent/operator actions, with time-based retention.
-//! Alerts are optionally mirrored to `alerts.jsonl` for log shippers.
-
 use anyhow::Context as _;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
@@ -163,7 +159,6 @@ impl Store {
         Self::init(Connection::open_in_memory()?, mode, None)
     }
 
-    /// For the CLI: query a database the daemon is writing to.
     pub fn open_readonly(path: &Path) -> anyhow::Result<Self> {
         let conn = Connection::open_with_flags(
             path,
@@ -188,7 +183,6 @@ impl Store {
         })
     }
 
-    /// Does the storage policy keep this event on its own (outside alert evidence)?
     pub fn wants(&self, en: &EnrichedEvent) -> bool {
         let ev = &en.event;
         if ev.verdict != Verdict::Allowed {
@@ -225,7 +219,6 @@ impl Store {
         self.pending.len()
     }
 
-    /// Write queued events in one transaction.
     pub fn flush(&mut self) -> anyhow::Result<usize> {
         if self.pending.is_empty() {
             return Ok(0);
@@ -244,7 +237,7 @@ impl Store {
             }
         }
         tx.commit()?;
-        // Keep the batch until commit succeeds so transient failures can retry.
+
         let written = self.pending.len();
         self.pending.clear();
         Ok(written)
@@ -312,7 +305,6 @@ impl Store {
         Ok(())
     }
 
-    /// Delete events/alerts past retention. Returns (events, alerts) removed.
     pub fn retention(&mut self, now_ms: u64, cfg: &StorageConfig) -> anyhow::Result<(usize, usize)> {
         let day = 86_400_000u64;
         let ev_cut = now_ms.saturating_sub(cfg.events_retention_days as u64 * day) as i64;
@@ -332,7 +324,6 @@ impl Store {
         Ok((ev, al))
     }
 
-    /// Policy ids are written into kernel maps; keep them unique across restarts.
     pub fn next_policy_id(&self) -> anyhow::Result<u32> {
         let max: Option<i64> = self
             .conn
@@ -340,8 +331,6 @@ impl Store {
         Ok(max.unwrap_or(0) as u32 + 1)
     }
 
-    /// Policies the previous run left "active" are gone from the kernel
-    /// (maps die with the agent); close them out.
     pub fn close_stale_policies(&mut self, ts_ms: u64) -> anyhow::Result<usize> {
         Ok(self.conn.execute(
             "UPDATE policies SET removed_ms = ?1, removed_why = 'agent restarted' WHERE removed_ms IS NULL",
@@ -375,7 +364,6 @@ impl Store {
         Ok(out)
     }
 
-    /// Look up an alert by id or unique id prefix.
     pub fn get_alert(&self, id: &str) -> anyhow::Result<Option<Alert>> {
         let json: Option<String> = self
             .conn
@@ -472,7 +460,7 @@ impl Store {
 
 fn limit(n: usize) -> i64 {
     if n == 0 {
-        -1 // SQLite: no limit
+        -1
     } else {
         n as i64
     }

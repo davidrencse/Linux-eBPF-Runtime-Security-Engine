@@ -1,5 +1,3 @@
-//! Terminal rendering for the CLI.
-
 use std::io::IsTerminal;
 
 use edr_core::detect::Alert;

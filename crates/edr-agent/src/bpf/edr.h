@@ -1,12 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0 */
-/*
- * Kernel <-> user-space contract for the EDR engine.
- *
- * Every struct here is mirrored by a #[repr(C)] type in
- * crates/edr-agent/src/raw.rs. All padding is explicit and the total sizes
- * are asserted on both sides, so a layout drift fails the build instead of
- * silently corrupting events.
- */
 #ifndef __EDR_H
 #define __EDR_H
 
@@ -14,92 +5,84 @@
 #define EDR_PATH_LEN 256
 #define EDR_ARGS_LEN 256
 
-/* ---- event types (event_header.type) ---- */
 enum edr_event_type {
-	EV_EXEC = 1,     /* successful execve (or denied exec, see verdict) */
-	EV_FORK = 2,     /* new process (not thread) */
-	EV_EXIT = 3,     /* last thread of a process exited */
+	EV_EXEC = 1,
+	EV_FORK = 2,
+	EV_EXIT = 3,
 	EV_FILE_OPEN = 4,
 	EV_UNLINK = 5,
 	EV_RENAME = 6,
 	EV_CONNECT = 7,
-	EV_MODULE = 8,   /* kernel module load */
+	EV_MODULE = 8,
 	EV_PTRACE = 9,
-	EV_PRIV = 10,    /* uid transition to root */
-	EV_BPF = 11,     /* bpf(BPF_PROG_LOAD) by someone other than the agent */
-	EV_SIGNAL = 12,  /* signal to the agent that was blocked */
+	EV_PRIV = 10,
+	EV_BPF = 11,
+	EV_SIGNAL = 12,
 };
 
-/* ---- verdicts (event_header.verdict) ---- */
 #define VERDICT_ALLOW 0
-#define VERDICT_DENY  1 /* operation was blocked (-EPERM) */
-#define VERDICT_AUDIT 2 /* would have been blocked; monitor mode or no BPF LSM */
+#define VERDICT_DENY  1
+#define VERDICT_AUDIT 2
 
-/* ---- deny reasons (event_header.reason) ---- */
 #define REASON_NONE           0
-#define REASON_RESTRICTED     1 /* process is quarantined */
-#define REASON_BLOCKED_EXE    2 /* executable inode is on the deny list */
-#define REASON_BLOCKED_DEST   3 /* network destination is on the deny list */
-#define REASON_UNTRUSTED_EXEC 4 /* posture: exec from world-writable dir */
-#define REASON_MODULE_LOCK    5 /* posture: module loading locked */
-#define REASON_PTRACE_LOCK    6 /* posture: ptrace attach locked */
-#define REASON_SELF_PROTECT   7 /* tampering with the agent */
-#define REASON_BPF_LOCK       8 /* posture: foreign BPF program loads locked */
+#define REASON_RESTRICTED     1
+#define REASON_BLOCKED_EXE    2
+#define REASON_BLOCKED_DEST   3
+#define REASON_UNTRUSTED_EXEC 4
+#define REASON_MODULE_LOCK    5
+#define REASON_PTRACE_LOCK    6
+#define REASON_SELF_PROTECT   7
+#define REASON_BPF_LOCK       8
 
-/* ---- per-process restriction flags (restricted map) ---- */
 #define RESTRICT_EXEC  (1u << 0)
 #define RESTRICT_NET   (1u << 1)
 #define RESTRICT_WRITE (1u << 2)
 
-/* ---- system posture flags (edr_config.posture) ---- */
 #define POSTURE_DENY_UNTRUSTED_EXEC (1u << 0)
 #define POSTURE_DENY_MODULES        (1u << 1)
 #define POSTURE_DENY_PTRACE         (1u << 2)
 #define POSTURE_DENY_BPF            (1u << 3)
 
-/* ---- exec flags (exec_data.flags) ---- */
 #define EXEC_F_STDIN_SOCK  (1u << 0)
 #define EXEC_F_STDOUT_SOCK (1u << 1)
-#define EXEC_F_ANON_EXE    (1u << 2) /* nlink == 0: memfd or deleted file */
+#define EXEC_F_ANON_EXE    (1u << 2)
 #define EXEC_F_SETUID      (1u << 3)
-#define EXEC_F_UNTRUSTED   (1u << 4) /* exe lives under an untrusted dir */
+#define EXEC_F_UNTRUSTED   (1u << 4)
 
-/* ---- self-protection flags (protected_inodes value) ---- */
-#define PROTECT_WRITE  (1u << 0) /* deny write-opens */
-#define PROTECT_DELETE (1u << 1) /* deny unlink / rename */
+#define PROTECT_WRITE  (1u << 0)
+#define PROTECT_DELETE (1u << 1)
 
-/* ---- watch flags (watched_inodes value / file_data.watch) ---- */
 #define WATCH_READ  (1u << 0)
 #define WATCH_WRITE (1u << 1)
-#define WATCH_DIR   (1u << 2) /* matched via a watched parent directory */
+#define WATCH_DIR   (1u << 2)
 
 struct edr_config {
 	__u32 agent_tgid;
-	__u32 enforce;      /* 0 = audit only, 1 = return -EPERM */
-	__u32 posture;      /* POSTURE_* */
-	__u32 self_protect; /* 1 = protect the agent process and its files */
+	__u32 enforce;
+	__u32 posture;
+	__u32 self_protect;
 };
 
 struct restriction {
-	__u32 flags;     /* RESTRICT_* */
-	__u32 policy_id; /* user-space policy that installed it */
+	__u32 flags;
+	__u32 policy_id;
 };
 
 struct inode_key {
 	__u64 ino;
-	__u32 dev; /* kernel-internal dev_t (major << 20 | minor) */
+	__u32 dev;
 	__u32 _pad;
 };
 
 struct net_key {
-	__u8 addr[16]; /* IPv4 in the first 4 bytes, network order */
-	__u16 port;    /* host order; 0 = any port */
-	__u16 family;  /* AF_INET / AF_INET6 */
+	__u8 addr[16];
+	__u16 port;
+	__u16 family;
 	__u32 _pad;
 };
 
 struct event_header {
-	__u64 ts_ns; /* CLOCK_BOOTTIME */
+	__u64 ts_ns;
 	__u32 type;
 	__u32 pid;
 	__u32 tgid;
@@ -116,13 +99,13 @@ struct event_header {
 
 struct exec_data {
 	__u64 ino;
-	__s64 mtime; /* seconds since epoch */
+	__s64 mtime;
 	__u32 dev;
 	__u32 flags;
 	__u32 args_len;
 	__u32 _pad;
 	char filename[EDR_PATH_LEN];
-	char args[EDR_ARGS_LEN]; /* NUL-separated argv */
+	char args[EDR_ARGS_LEN];
 };
 
 struct fork_data {
@@ -138,13 +121,13 @@ struct exit_data {
 struct file_data {
 	__u64 ino;
 	__u64 dir_ino;
-	__u64 new_dir_ino; /* rename only */
+	__u64 new_dir_ino;
 	__u32 dev;
-	__u32 flags; /* open(2) flags */
+	__u32 flags;
 	__u32 fmode;
-	__u32 watch; /* WATCH_* that caused the event */
-	char path[EDR_PATH_LEN]; /* open: full path; unlink/rename: name */
-	char aux[EDR_PATH_LEN];  /* unlink: parent dir name; rename: new name */
+	__u32 watch;
+	char path[EDR_PATH_LEN];
+	char aux[EDR_PATH_LEN];
 };
 
 struct connect_data {
@@ -156,7 +139,7 @@ struct connect_data {
 };
 
 struct module_data {
-	__u32 source; /* 1 = finit_module (file), 2 = init_module (blob) */
+	__u32 source;
 	__u32 _pad;
 	char name[EDR_PATH_LEN];
 };
@@ -208,4 +191,4 @@ _Static_assert(sizeof(struct inode_key) == 16, "inode_key layout");
 _Static_assert(sizeof(struct net_key) == 24, "net_key layout");
 _Static_assert(sizeof(struct edr_config) == 16, "edr_config layout");
 
-#endif /* __EDR_H */
+#endif
