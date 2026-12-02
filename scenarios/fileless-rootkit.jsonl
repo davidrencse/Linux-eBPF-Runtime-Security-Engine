@@ -1,0 +1,17 @@
+# A loader runs a payload from memfd, escalates with a capability-enabled python,
+# loads a kernel module and an eBPF program, injects into sshd and finally tries to
+# kill the EDR agent (blocked by self-protection).
+# expect: EDR-1006 EDR-1301 EDR-1401 EDR-1004 EDR-1402 EDR-1302 EDR-1603
+# expect-kernel: kill pid=7001, kill pid=7000, block_dest 198.51.100.23, restrict pid=7200, posture controls=0xf
+{"ts_ms":1796200000000,"pid":7000,"tgid":7000,"ppid":6990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"exec","filename":"/usr/bin/python3","args":["python3","loader.py"],"dev":2049,"ino":8008,"mtime":1700000000}
+{"ts_ms":1796200000010,"pid":7000,"tgid":7000,"ppid":6990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"connect","daddr":"198.51.100.23","dport":8443,"proto":"tcp"}
+{"ts_ms":1796200000020,"pid":7000,"tgid":7000,"ppid":6990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"fork","child_tgid":7001}
+{"ts_ms":1796200000030,"pid":7001,"tgid":7001,"ppid":7000,"uid":1000,"gid":1000,"euid":1000,"comm":"3","kind":"exec","filename":"/proc/self/fd/3","args":["[kworker/u8:2]"],"dev":1,"ino":31337,"mtime":1700000000,"flags":{"anon_exe":true}}
+{"ts_ms":1796200000100,"pid":7000,"tgid":7000,"ppid":6990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"priv_change","old_uid":1000,"old_euid":1000,"new_uid":0,"new_euid":0}
+{"ts_ms":1796200001000,"pid":7100,"tgid":7100,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":"insmod","kind":"exec","filename":"/usr/bin/insmod","args":["insmod","./rk.ko"],"dev":2049,"ino":9100,"mtime":1700000000}
+{"ts_ms":1796200001010,"pid":7100,"tgid":7100,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":"insmod","kind":"module_load","name":"rk.ko"}
+{"ts_ms":1796200002000,"pid":7200,"tgid":7200,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":".x","kind":"exec","filename":"/dev/shm/.x","args":["/dev/shm/.x"],"dev":22,"ino":9200,"mtime":1700000000,"flags":{"untrusted_dir":true}}
+{"ts_ms":1796200002010,"pid":7200,"tgid":7200,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":".x","kind":"bpf_load","cmd":5}
+{"ts_ms":1796200002020,"pid":7200,"tgid":7200,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":".x","kind":"ptrace","target_tgid":812,"target_comm":"sshd","mode":2}
+{"ts_ms":1796200003000,"pid":7300,"tgid":7300,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":"kill","kind":"exec","filename":"/usr/bin/kill","args":["kill","-9","644"],"dev":2049,"ino":9300,"mtime":1700000000}
+{"ts_ms":1796200003010,"pid":7300,"tgid":7300,"ppid":7099,"uid":0,"gid":0,"euid":0,"comm":"kill","verdict":"denied","reason":"self_protect","kind":"signal","target_tgid":644,"sig":9}

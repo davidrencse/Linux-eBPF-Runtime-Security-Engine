@@ -1,0 +1,325 @@
+# Default detection rules.
+#
+# Each [[rule]] matches one or more event kinds; every condition under
+# [rule.match] must hold (lists match if any entry matches; globs use * and ?).
+# [rule.response].actions are carried out by the dynamic policy manager:
+#   kill, kill_parent, quarantine, quarantine_parent, block_exec, block_dest
+# On top of these, every alert adds risk points to the process, which can
+# escalate on its own (see [policy] in edr.toml).
+#
+# Event kinds: exec fork exit file_open unlink rename connect module_load
+#              ptrace priv_change bpf_load signal
+
+# ---------------------------------------------------------------- execution
+
+[[rule]]
+id = "EDR-1001"
+name = "Reverse shell: shell wired to a network socket"
+description = "A shell started with stdin or stdout connected to a socket (nc -e, ncat --exec, socat EXEC:)."
+severity = "critical"
+mitre = "T1059.004"
+events = ["exec"]
+[rule.match]
+exe = ["*/bash", "*/sh", "*/dash", "*/zsh", "*/ksh", "*/fish", "*/busybox"]
+exec_flags = ["stdin_socket", "stdout_socket"]
+[rule.response]
+actions = ["kill", "kill_parent", "block_dest"]
+
+[[rule]]
+id = "EDR-1002"
+name = "Reverse shell: shell opened an outbound connection"
+description = "Shells never call connect() themselves except for /dev/tcp redirections (bash -i >& /dev/tcp/host/port)."
+severity = "critical"
+mitre = "T1059.004"
+events = ["connect"]
+[rule.match]
+exe = ["*/bash", "*/sh", "*/dash", "*/zsh", "*/ksh"]
+not_daddr = ["127.0.0.0/8", "::1/128"]
+[rule.response]
+actions = ["kill", "block_dest"]
+
+[[rule]]
+id = "EDR-1003"
+name = "Shell spawned by a network-facing process"
+description = "An interpreter, network tool or server that has made outbound connections started a shell (python pty reverse shells, web shells)."
+severity = "high"
+mitre = "T1059"
+events = ["exec"]
+[rule.match]
+exe = ["*/bash", "*/sh", "*/dash", "*/zsh", "*/ksh"]
+parent_comm = ["python*", "perl*", "ruby*", "php*", "node", "java", "nc", "ncat", "netcat", "socat", "nginx", "httpd", "apache2", "lighttpd", "gunicorn", "uwsgi", "firefox*", "Web Content", "Isolated*"]
+parent_has_network = true
+[rule.response]
+actions = ["quarantine", "quarantine_parent"]
+restrict = ["exec", "net"]
+
+[[rule]]
+id = "EDR-1004"
+name = "Execution from a world-writable directory"
+description = "A binary was executed from /tmp, /dev/shm, /var/tmp or another untrusted directory."
+severity = "low"
+mitre = "T1204.002"
+events = ["exec"]
+[rule.match]
+exec_flags = ["untrusted_dir"]
+
+[[rule]]
+id = "EDR-1005"
+name = "Freshly dropped binary executed"
+description = "A binary written in the last 5 minutes was executed from an untrusted directory — the download-and-run dropper pattern."
+severity = "high"
+mitre = "T1105"
+events = ["exec"]
+[rule.match]
+exec_flags = ["untrusted_dir"]
+exe_modified_within_secs = 300
+[rule.response]
+actions = ["block_exec", "quarantine"]
+restrict = ["exec", "net"]
+
+[[rule]]
+id = "EDR-1006"
+name = "Fileless execution"
+description = "Executed an image with no name on disk (memfd_create or a deleted file via fexecve)."
+severity = "critical"
+mitre = "T1620"
+events = ["exec"]
+[rule.match]
+exec_flags = ["anon_exe"]
+not_parent_comm = ["runc*", "containerd*", "dockerd", "crun"]
+[rule.response]
+actions = ["kill", "block_dest"]
+
+[[rule]]
+id = "EDR-1007"
+name = "Download piped into a shell"
+description = "A shell command line pipes curl/wget output straight into an interpreter."
+severity = "high"
+mitre = "T1105"
+events = ["exec"]
+[rule.match]
+exe = ["*/bash", "*/sh", "*/dash", "*/zsh"]
+cmdline_regex = '(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(ba|da|z)?sh\b'
+[rule.response]
+actions = ["quarantine"]
+restrict = ["net"]
+
+# -------------------------------------------------------- credential access
+
+[[rule]]
+id = "EDR-1101"
+name = "Credential store read by unexpected process"
+description = "/etc/shadow or /etc/gshadow was opened by something other than the authentication stack."
+severity = "high"
+mitre = "T1003.008"
+events = ["file_open"]
+[rule.match]
+path = ["/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-"]
+not_exe = ["*/passwd", "*/sshd", "*/sshd-session", "*/sshd-auth", "*/login", "*/sudo", "*/su", "*/unix_chkpwd", "*/chpasswd", "*/chage", "*/useradd", "*/usermod", "*/userdel", "*/groupadd", "*/groupmod", "*/groupdel", "*/gpasswd", "*/pwck", "*/grpck", "*/pwconv", "*/grpconv", "*/newusers", "*/vipw", "*/doas", "*/run0", "*/polkit*", "*/systemd*", "*/pacman", "*/dpkg", "*/cron*"]
+[rule.response]
+actions = ["quarantine"]
+restrict = ["net", "exec"]
+
+# --------------------------------------------------------------- persistence
+
+[[rule]]
+id = "EDR-1201"
+name = "SSH authorized_keys modified"
+description = "Someone changed an authorized_keys file — a classic backdoor."
+severity = "high"
+mitre = "T1098.004"
+events = ["file_open", "rename"]
+[rule.match]
+path = ["*/.ssh/authorized_keys", "*/.ssh/authorized_keys2"]
+write = true
+
+[[rule]]
+id = "EDR-1202"
+name = "Persistence via cron, systemd or shell profile"
+description = "A scheduled task, service unit, autostart entry or shell profile was created or modified."
+severity = "medium"
+mitre = "T1053.003"
+events = ["file_open", "rename"]
+[rule.match]
+path = ["/etc/cron*", "/var/spool/cron/*", "/etc/systemd/system/*", "/etc/init.d/*", "/etc/rc.local", "/etc/profile.d/*", "/etc/xdg/autostart/*", "*/.config/systemd/user/*", "*/.config/autostart/*", "*/.bashrc", "*/.bash_profile", "*/.profile", "*/.zshrc"]
+write = true
+not_exe = ["*/pacman", "*/systemctl", "*/systemd", "*/crontab", "*/dpkg", "*/apt", "*/apt-get", "*/rpm", "*/dnf"]
+
+[[rule]]
+id = "EDR-1203"
+name = "Dynamic linker hijack"
+description = "/etc/ld.so.preload was written: every dynamically linked program would load the attacker's library."
+severity = "critical"
+mitre = "T1574.006"
+events = ["file_open", "rename"]
+[rule.match]
+path = ["/etc/ld.so.preload"]
+write = true
+[rule.response]
+actions = ["kill", "block_exec"]
+
+[[rule]]
+id = "EDR-1204"
+name = "Sudoers modified"
+description = "/etc/sudoers or a drop-in under /etc/sudoers.d was written outside visudo."
+severity = "high"
+mitre = "T1548.003"
+events = ["file_open", "rename"]
+[rule.match]
+path = ["/etc/sudoers", "/etc/sudoers.d/*"]
+write = true
+not_exe = ["*/visudo", "*/pacman", "*/dpkg"]
+
+# ----------------------------------------------------- privilege escalation
+
+[[rule]]
+id = "EDR-1301"
+name = "Unexpected privilege escalation to root"
+description = "A non-root process switched its uid to 0 and is not a known setuid tool."
+severity = "critical"
+mitre = "T1548.001"
+events = ["priv_change"]
+[rule.match]
+not_exe = ["*/sudo", "*/su", "*/passwd", "*/pkexec", "*/sshd", "*/sshd-session", "*/login", "*/newgrp", "*/doas", "*/run0", "*/systemd*", "*/cron", "*/crond", "*/at", "*/atd", "*/chsh", "*/chfn", "*/gpasswd", "*/expiry", "*/mount", "*/umount", "*/fusermount*", "*/unix_chkpwd", "*/polkit*", "*/Xorg*", "*/dbus-daemon*", "*/ksu", "*/sg"]
+[rule.response]
+actions = ["kill"]
+
+[[rule]]
+id = "EDR-1302"
+name = "Process injection via ptrace"
+description = "A process attached to another with ptrace (or opened its memory) and is not a debugger."
+severity = "high"
+mitre = "T1055.008"
+events = ["ptrace"]
+[rule.match]
+not_exe = ["*/gdb", "*/strace", "*/ltrace", "*/lldb*", "*/perf", "*/rr", "*/valgrind*", "*/criu"]
+[rule.response]
+actions = ["quarantine"]
+restrict = ["exec", "net"]
+
+# ---------------------------------------------------------------- kernel
+
+[[rule]]
+id = "EDR-1401"
+name = "Kernel module loaded at runtime"
+description = "A kernel module was loaded after boot. Rootkits ship as modules."
+severity = "high"
+mitre = "T1547.006"
+events = ["module_load"]
+[rule.match]
+not_exe = ["*/systemd-udevd", "*/systemd-modules-load", "*/udevadm"]
+
+[[rule]]
+id = "EDR-1402"
+name = "Foreign eBPF program loaded"
+description = "Something other than the agent loaded an eBPF program. eBPF rootkits hook the kernel this way."
+severity = "high"
+mitre = "T1014"
+events = ["bpf_load"]
+[rule.match]
+not_exe = ["*/systemd", "*/systemd-*"]
+
+# ---------------------------------------------------------------- impact
+
+[[rule]]
+id = "EDR-1501"
+name = "Ransomware-like burst of renames"
+description = "One process renamed 50+ files within 10 seconds."
+severity = "critical"
+mitre = "T1486"
+events = ["rename"]
+[rule.match]
+not_exe = ["*/pacman", "*/dpkg", "*/rpm", "*/rsync", "*/git", "*/cargo", "*/rustc", "*/firefox*", "*/systemd*", "*/logrotate", "*/ldconfig", "*/mandb"]
+[rule.threshold]
+count = 50
+window_secs = 10
+[rule.response]
+actions = ["kill", "block_exec"]
+
+[[rule]]
+id = "EDR-1502"
+name = "Files renamed to ransomware extensions"
+description = "Several files renamed to .locked/.encrypted/.crypt style extensions."
+severity = "critical"
+mitre = "T1486"
+events = ["rename"]
+[rule.match]
+new_path_regex = '(?i)\.(locked|encrypted|enc|crypt|crypted|ransom|wncry|wcry|pay)$'
+[rule.threshold]
+count = 5
+window_secs = 30
+[rule.response]
+actions = ["kill", "block_exec"]
+
+# --------------------------------------------------------- defense evasion
+
+[[rule]]
+id = "EDR-1601"
+name = "Log file truncated"
+description = "A file under /var/log was opened with O_TRUNC."
+severity = "medium"
+mitre = "T1070.002"
+events = ["file_open"]
+[rule.match]
+path = ["/var/log/*"]
+open_flags = ["trunc"]
+not_exe = ["*/logrotate", "*/systemd-journald", "*/systemd-tmpfiles", "*/rsyslogd", "*/syslog-ng", "*/pacman"]
+
+[[rule]]
+id = "EDR-1602"
+name = "Log file deleted"
+description = "A file under /var/log was deleted by something other than log rotation."
+severity = "medium"
+mitre = "T1070.002"
+events = ["unlink"]
+[rule.match]
+path = ["/var/log/*"]
+not_exe = ["*/logrotate", "*/systemd-journald", "*/journalctl", "*/systemd-tmpfiles", "*/rsyslogd", "*/syslog-ng", "*/pacman"]
+
+[[rule]]
+id = "EDR-1603"
+name = "Tampering with the EDR agent"
+description = "Blocked attempt to kill, trace or modify the agent or its files."
+severity = "high"
+mitre = "T1562.001"
+events = ["signal", "ptrace", "file_open", "unlink", "rename"]
+[rule.match]
+reason = ["self_protect"]
+[rule.response]
+actions = ["quarantine"]
+restrict = ["exec", "net"]
+
+# ------------------------------------------------------ command and control
+
+[[rule]]
+id = "EDR-1701"
+name = "Connection to a common C2 / miner port"
+description = "Outbound connection to a port favoured by Metasploit, reverse shells and cryptominers."
+severity = "medium"
+mitre = "T1571"
+events = ["connect"]
+[rule.match]
+dport = [1337, 3333, 4444, 4445, 5555, 6666, 6667, 7777, 9001, 14444, 31337, 45700]
+not_daddr = ["127.0.0.0/8", "::1/128"]
+[rule.response]
+actions = ["block_dest"]
+
+# --------------------------------------------------- enforcement feedback
+
+[[rule]]
+id = "EDR-1801"
+name = "Contained process tried a blocked operation"
+description = "A quarantined process attempted something its restrictions forbid. Repeated attempts raise its risk until it is killed."
+severity = "low"
+events = ["exec", "connect", "file_open", "unlink", "rename", "module_load", "ptrace", "bpf_load"]
+[rule.match]
+reason = ["restricted"]
+
+[[rule]]
+id = "EDR-1802"
+name = "Deny-list hit"
+description = "Something tried to run a blocked binary, reach a blocked host, or exec from an untrusted directory during elevated posture."
+severity = "medium"
+events = ["exec", "connect"]
+[rule.match]
+reason = ["blocked_exe", "blocked_dest", "untrusted_exec"]

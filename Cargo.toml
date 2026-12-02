@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/edr-core", "crates/edr-agent"]
+default-members = ["crates/edr-core", "crates/edr-agent"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+libc = "0.2"
+log = "0.4"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
