@@ -361,9 +361,6 @@ impl Decoder {
         let raw_name = cstr(&x.filename);
         let args_len = (x.args_len as usize).min(x.args.len());
         let args = split_nul(&x.args[..args_len]);
-        let mut dev = x.dev;
-        let mut ino = x.ino;
-        let mut mtime = x.mtime;
 
         let filename = self.resolve_exec_path(h.tgid, &raw_name);
         let mut flags = ExecFlags {
@@ -381,29 +378,15 @@ impl Decoder {
             flags.untrusted_dir = true;
         }
 
-        // For `#!` scripts the kernel reports the interpreter's inode. Use
-        // the script's own inode and mtime so dropper rules and exec
-        // blocking target the script (blocked_exes is checked against it
-        // on the first bprm_check pass).
-        if h.verdict == 0 && filename.starts_with('/') {
-            if let Ok(key) = InodeKey::for_path(Path::new(&filename)) {
-                if key.ino != x.ino {
-                    use std::os::unix::fs::MetadataExt;
-                    if let Ok(md) = std::fs::metadata(&filename) {
-                        dev = key.dev;
-                        ino = key.ino;
-                        mtime = md.mtime();
-                    }
-                }
-            }
-        }
-
+        // The event's inode identifies the executed image. Restatting a name
+        // later can observe a replacement or a different mount namespace and
+        // must never grant protection or redirect a block to an unrelated file.
         EventData::Exec {
             filename,
             args,
-            dev,
-            ino,
-            mtime,
+            dev: x.dev,
+            ino: x.ino,
+            mtime: x.mtime,
             flags,
         }
     }
@@ -533,6 +516,21 @@ mod tests {
     fn short_buffers_are_rejected() {
         let mut d = Decoder::new(HashMap::new(), vec![]);
         assert!(d.decode(&[0u8; 10]).is_none());
+    }
+
+    #[test]
+    fn exec_identity_is_not_replaced_by_a_later_path_lookup() {
+        let d = Decoder::new(HashMap::new(), vec![]);
+        let mut h = header(EV_EXEC);
+        h.verdict = 0;
+        let mut filename = [0u8; 256];
+        filename[..13].copy_from_slice(b"/usr/bin/true");
+        let x = RawExec { ino: 123, mtime: 456, dev: 789, flags: 0,
+            args_len: 0, _pad: 0, filename, args: [0; 256] };
+        match d.exec(&h, x) {
+            EventData::Exec { ino, dev, mtime, .. } => assert_eq!((dev, ino, mtime), (789, 123, 456)),
+            _ => panic!("expected exec"),
+        }
     }
 
     #[test]
