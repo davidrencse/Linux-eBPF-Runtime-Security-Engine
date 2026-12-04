@@ -214,7 +214,7 @@ impl Engine {
         for owner in [tgid, ppid] {
             if let Some(buf) = self.evidence.get(&owner) {
                 for e in buf {
-                    if !all.iter().any(|seen| *seen == e) {
+                    if !all.contains(&e) {
                         all.push(e);
                     }
                 }
