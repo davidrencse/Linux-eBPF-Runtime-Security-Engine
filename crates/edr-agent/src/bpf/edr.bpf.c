@@ -53,6 +53,15 @@ struct {
 	__type(value, struct restriction);
 } restricted SEC(".maps");
 
+/* Children inherit policy IDs. Revoking the shared policy invalidates every
+ * descendant immediately, including forks racing with user-space cleanup. */
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 8192);
+	__type(key, __u32);
+	__type(value, __u32); /* current RESTRICT_* flags */
+} restriction_policies SEC(".maps");
+
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 4096);
@@ -124,8 +133,11 @@ static __always_inline bool is_agent(const struct edr_config *cfg, __u32 tgid)
 static __always_inline __u32 restriction_of(__u32 tgid)
 {
 	struct restriction *r = bpf_map_lookup_elem(&restricted, &tgid);
-
-	return r ? r->flags : 0;
+	__u32 *flags;
+	if (!r)
+		return 0;
+	flags = bpf_map_lookup_elem(&restriction_policies, &r->policy_id);
+	return flags ? *flags : 0;
 }
 
 static __always_inline bool protected_for(const struct inode_key *key, __u32 what)
@@ -322,7 +334,7 @@ int BPF_PROG(edr_fork, struct task_struct *parent, struct task_struct *child)
 	/* Quarantine follows the process tree inside the kernel, so a child
 	 * forked between detection and user-space reaction cannot escape. */
 	r = bpf_map_lookup_elem(&restricted, &parent_tgid);
-	if (r) {
+	if (r && bpf_map_lookup_elem(&restriction_policies, &r->policy_id)) {
 		struct restriction inherited = *r;
 
 		bpf_map_update_elem(&restricted, &child_tgid, &inherited, BPF_ANY);
