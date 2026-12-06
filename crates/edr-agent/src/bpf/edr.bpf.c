@@ -1,17 +1,3 @@
-// SPDX-License-Identifier: GPL-2.0
-/*
- * Kernel side of the EDR engine.
- *
- * Sensors:   sched tracepoints (exec/fork/exit) + security hooks.
- * Enforcers: the same security hooks attached as BPF LSM programs. They only
- *            consult maps that user space fills (restricted processes, blocked
- *            executables/destinations, posture flags), so all *decisions* are
- *            made by the agent and the kernel side stays small and verifiable.
- *
- * Every security hook exists twice: `lsm_*` (can block, needs lsm=...,bpf)
- * and `fentry_*` on the matching security_*() function (observe only). The
- * agent autoloads one set depending on whether BPF LSM is active.
- */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
@@ -21,7 +7,6 @@
 
 char LICENSE[] SEC("license") = "GPL";
 
-/* Macros that live in kernel headers, not in vmlinux.h. */
 #define EDR_EPERM              1
 #define EDR_AF_INET            2
 #define EDR_AF_INET6           10
@@ -32,11 +17,9 @@ char LICENSE[] SEC("license") = "GPL";
 #define EDR_PTRACE_MODE_ATTACH 0x02
 #define EDR_MAX_DIR_DEPTH      8
 
-/* ------------------------------------------------------------------ maps */
-
 struct {
 	__uint(type, BPF_MAP_TYPE_RINGBUF);
-	__uint(max_entries, 16 * 1024 * 1024); /* resized by the agent */
+	__uint(max_entries, 16 * 1024 * 1024);
 } events SEC(".maps");
 
 struct {
@@ -49,38 +32,36 @@ struct {
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 8192);
-	__type(key, __u32); /* tgid */
+	__type(key, __u32);
 	__type(value, struct restriction);
 } restricted SEC(".maps");
 
-/* Children inherit policy IDs. Revoking the shared policy invalidates every
- * descendant immediately, including forks racing with user-space cleanup. */
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 8192);
 	__type(key, __u32);
-	__type(value, __u32); /* current RESTRICT_* flags */
+	__type(value, __u32);
 } restriction_policies SEC(".maps");
 
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 4096);
 	__type(key, struct inode_key);
-	__type(value, __u32); /* policy id */
+	__type(value, __u32);
 } blocked_exes SEC(".maps");
 
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 4096);
 	__type(key, struct net_key);
-	__type(value, __u32); /* policy id */
+	__type(value, __u32);
 } blocked_dests SEC(".maps");
 
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 1024);
 	__type(key, struct inode_key);
-	__type(value, __u32); /* WATCH_READ | WATCH_WRITE */
+	__type(value, __u32);
 } watched_inodes SEC(".maps");
 
 struct {
@@ -101,7 +82,7 @@ struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 256);
 	__type(key, struct inode_key);
-	__type(value, __u32); /* PROTECT_* */
+	__type(value, __u32);
 } protected_inodes SEC(".maps");
 
 struct {
@@ -110,8 +91,6 @@ struct {
 	__type(key, __u32);
 	__type(value, __u64);
 } dropped SEC(".maps");
-
-/* --------------------------------------------------------------- helpers */
 
 static __always_inline struct edr_config *get_config(void)
 {
@@ -154,7 +133,6 @@ static __always_inline void inode_key_of(struct inode *inode, struct inode_key *
 	key->_pad = 0;
 }
 
-/* Only programs attached as LSM can actually block. */
 static __always_inline __u8 verdict_for(const struct edr_config *cfg, bool lsm, __u8 reason)
 {
 	if (reason == REASON_NONE)
@@ -202,7 +180,6 @@ static __always_inline struct event *new_event(__u32 type, __u8 verdict, __u8 re
 	return e;
 }
 
-/* struct inode timestamps changed layout in 6.7 and 6.11; CO-RE picks one. */
 struct inode___v611 {
 	time64_t i_mtime_sec;
 } __attribute__((preserve_access_index));
@@ -228,8 +205,6 @@ static __always_inline __s64 inode_mtime(struct inode *inode)
 	return BPF_CORE_READ(old, i_mtime.tv_sec);
 }
 
-/* Is file descriptor `fd` of `task` a socket? Catches shells wired to a
- * network connection (nc -e, socat exec:, python pty reverse shells). */
 static __always_inline bool fd_is_socket(struct task_struct *task, unsigned int fd)
 {
 	struct file **fds = BPF_CORE_READ(task, files, fdt, fd);
@@ -245,7 +220,6 @@ static __always_inline bool fd_is_socket(struct task_struct *task, unsigned int 
 	return (mode & EDR_S_IFMT) == EDR_S_IFSOCK;
 }
 
-/* Walk up to EDR_MAX_DIR_DEPTH parents looking for an untrusted directory. */
 static __always_inline bool in_untrusted_dir(struct file *file)
 {
 	struct dentry *d = BPF_CORE_READ(file, f_path.dentry);
@@ -264,8 +238,6 @@ static __always_inline bool in_untrusted_dir(struct file *file)
 	}
 	return false;
 }
-
-/* ---------------------------------------------------- process lifecycle */
 
 SEC("tp_btf/sched_process_exec")
 int BPF_PROG(edr_exec, struct task_struct *p, pid_t old_pid, struct linux_binprm *bprm)
@@ -303,13 +275,12 @@ int BPF_PROG(edr_exec, struct task_struct *p, pid_t old_pid, struct linux_binprm
 	bpf_probe_read_kernel_str(e->exec.filename, sizeof(e->exec.filename),
 				  BPF_CORE_READ(bprm, filename));
 
-	/* argv sits in the fresh mm right after exec; copy it raw. */
 	start = BPF_CORE_READ(p, mm, arg_start);
 	end = BPF_CORE_READ(p, mm, arg_end);
 	len = end > start ? end - start : 0;
 	if (len > EDR_ARGS_LEN - 1)
 		len = EDR_ARGS_LEN - 1;
-	len &= EDR_ARGS_LEN - 1; /* keeps the verifier's bound tight */
+	len &= EDR_ARGS_LEN - 1;
 	if (bpf_probe_read_user(e->exec.args, len, (void *)start) != 0)
 		len = 0;
 	e->exec.args_len = len;
@@ -329,10 +300,8 @@ int BPF_PROG(edr_fork, struct task_struct *parent, struct task_struct *child)
 	struct event *e;
 
 	if (child_pid != child_tgid)
-		return 0; /* a new thread, not a new process */
+		return 0;
 
-	/* Quarantine follows the process tree inside the kernel, so a child
-	 * forked between detection and user-space reaction cannot escape. */
 	r = bpf_map_lookup_elem(&restricted, &parent_tgid);
 	if (r && bpf_map_lookup_elem(&restriction_policies, &r->policy_id)) {
 		struct restriction inherited = *r;
@@ -359,7 +328,6 @@ int BPF_PROG(edr_exit, struct task_struct *p)
 	struct edr_config *cfg;
 	struct event *e;
 
-	/* Report once, when the last thread of the group is gone. */
 	if (BPF_CORE_READ(p, signal, live.counter) != 0)
 		return 0;
 	bpf_map_delete_elem(&restricted, &tgid);
@@ -375,8 +343,6 @@ int BPF_PROG(edr_exit, struct task_struct *p)
 	bpf_ringbuf_submit(e, 0);
 	return 0;
 }
-
-/* ------------------------------------------------- shared hook bodies */
 
 static __always_inline int do_bprm_check(struct linux_binprm *bprm, bool lsm)
 {
@@ -401,7 +367,6 @@ static __always_inline int do_bprm_check(struct linux_binprm *bprm, bool lsm)
 	if (reason == REASON_NONE)
 		return 0;
 
-	/* A blocked exec never reaches sched_process_exec, so report it here. */
 	verdict = verdict_for(cfg, lsm, reason);
 	e = new_event(EV_EXEC, verdict, reason);
 	if (e) {
@@ -518,8 +483,6 @@ static __always_inline int do_inode_unlink(struct inode *dir, struct dentry *den
 	return ret_for(verdict);
 }
 
-/* Renames are always reported: bursts of them are the clearest
- * user-space-visible signature of ransomware encrypting a tree. */
 static __always_inline int do_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 					   struct inode *new_dir, struct dentry *new_dentry,
 					   bool lsm)
@@ -602,7 +565,7 @@ static __always_inline int do_socket_connect(struct socket *sock, struct sockadd
 		if (bpf_map_lookup_elem(&blocked_dests, &key)) {
 			reason = REASON_BLOCKED_DEST;
 		} else {
-			key.port = 0; /* "any port" entry */
+			key.port = 0;
 			if (bpf_map_lookup_elem(&blocked_dests, &key))
 				reason = REASON_BLOCKED_DEST;
 		}
@@ -665,7 +628,6 @@ static __always_inline int do_ptrace_check(struct task_struct *child, unsigned i
 	__u8 reason, verdict;
 	struct event *e;
 
-	/* READ-mode checks fire for every /proc read; only attach matters. */
 	if (!(mode & EDR_PTRACE_MODE_ATTACH))
 		return 0;
 	if (!cfg || is_agent(cfg, tgid))
@@ -702,7 +664,7 @@ static __always_inline int do_task_fix_setuid(struct cred *new, const struct cre
 	new_uid = BPF_CORE_READ(new, uid.val);
 	new_euid = BPF_CORE_READ(new, euid.val);
 	if (old_uid == 0 || (new_uid != 0 && new_euid != 0))
-		return 0; /* only report transitions *into* root */
+		return 0;
 
 	e = new_event(EV_PRIV, VERDICT_ALLOW, REASON_NONE);
 	if (e) {
@@ -742,7 +704,7 @@ static __always_inline int do_bpf(int cmd, bool lsm)
 
 static __always_inline bool harmless_signal(int sig)
 {
-	/* SIGCHLD, SIGCONT, SIGURG, SIGWINCH and the existence probe (0). */
+
 	return sig == 0 || sig == 17 || sig == 18 || sig == 23 || sig == 28;
 }
 
@@ -769,10 +731,6 @@ static __always_inline int do_task_kill(struct task_struct *p, int sig, bool lsm
 	}
 	return ret_for(verdict);
 }
-
-/* ------------------------------------------- BPF LSM (enforcing) hooks */
-/* The trailing `int ret` LSM argument is deliberately not read: its index
- * differs across kernels for hooks that gained parameters. */
 
 SEC("lsm/bprm_check_security")
 int BPF_PROG(lsm_bprm_check, struct linux_binprm *bprm)
@@ -844,8 +802,6 @@ int BPF_PROG(lsm_task_kill, struct task_struct *p, struct kernel_siginfo *info, 
 {
 	return do_task_kill(p, sig, true);
 }
-
-/* ---------------------------- fentry (observe-only fallback) twins */
 
 SEC("fentry/security_bprm_check")
 int BPF_PROG(fentry_bprm_check, struct linux_binprm *bprm)

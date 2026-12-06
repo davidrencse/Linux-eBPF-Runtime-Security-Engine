@@ -1,6 +1,3 @@
-//! Management protocol between the `edr` CLI and the running agent:
-//! one JSON request per line on a root-only Unix socket, one JSON response back.
-
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
@@ -41,7 +38,7 @@ pub enum Request {
     Release {
         id: u32,
     },
-    /// `posture: None` hands control back to the automatic posture.
+
     SetPosture {
         posture: Option<Posture>,
         #[serde(default)]

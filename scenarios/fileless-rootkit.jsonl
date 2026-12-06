@@ -1,6 +1,3 @@
-# A loader runs a payload from memfd, escalates with a capability-enabled python,
-# loads a kernel module and an eBPF program, injects into sshd and finally tries to
-# kill the EDR agent (blocked by self-protection).
 # expect: EDR-1006 EDR-1301 EDR-1401 EDR-1004 EDR-1402 EDR-1302 EDR-1603
 # expect-kernel: kill pid=7001, kill pid=7000, block_dest 198.51.100.23, restrict pid=7200, posture controls=0xf
 {"ts_ms":1796200000000,"pid":7000,"tgid":7000,"ppid":6990,"uid":1000,"gid":1000,"euid":1000,"comm":"python3","kind":"exec","filename":"/usr/bin/python3","args":["python3","loader.py"],"dev":2049,"ino":8008,"mtime":1700000000}

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Build the agent and install it with its config and rules.
-# Usage: sudo ./scripts/install.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

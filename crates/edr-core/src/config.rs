@@ -1,6 +1,3 @@
-//! Agent configuration (`/etc/edr/edr.toml`). Every field has a default, so
-//! an empty file — or no file — is a valid configuration.
-
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -35,9 +32,9 @@ impl Config {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
-    /// Policies are installed but the kernel only audits; no kills.
+
     Monitor,
-    /// Policies block in the kernel and responses (kill) are carried out.
+
     #[default]
     Enforce,
 }
@@ -57,10 +54,10 @@ pub struct AgentConfig {
     pub mode: Mode,
     pub data_dir: PathBuf,
     pub socket: PathBuf,
-    /// Rule file; the built-in rule set is used when unset.
+
     pub rules: Option<PathBuf>,
     pub ringbuf_mb: u32,
-    /// Block signals, ptrace and writes aimed at the agent and its files.
+
     pub self_protect: bool,
 }
 
@@ -80,12 +77,12 @@ impl Default for AgentConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StoreMode {
-    /// Every event, including fork/exit.
+
     All,
-    /// Security-relevant events (no fork/exit, no loopback connects).
+
     #[default]
     Security,
-    /// Only alerts and the evidence attached to them.
+
     AlertsOnly,
 }
 
@@ -95,9 +92,9 @@ pub struct StorageConfig {
     pub store_events: StoreMode,
     pub events_retention_days: u32,
     pub alerts_retention_days: u32,
-    /// Also append alerts to `<data_dir>/alerts.jsonl` for log shippers.
+
     pub alerts_jsonl: bool,
-    /// Events kept per process as evidence for alerts.
+
     pub evidence_per_process: usize,
 }
 
@@ -116,14 +113,13 @@ impl Default for StorageConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SensorConfig {
-    /// Report every open of these files (credential stores).
+
     pub watch_read: Vec<String>,
-    /// Report write-opens of these files.
+
     pub watch_write: Vec<String>,
-    /// Report writes, creates and deletes of anything directly inside these.
+
     pub watch_dirs: Vec<String>,
-    /// World-writable locations: exec from here is flagged, and blocked
-    /// outright when the posture includes `untrusted_exec`.
+
     pub untrusted_exec_dirs: Vec<String>,
 }
 
@@ -173,34 +169,27 @@ impl Default for SensorConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PolicyConfig {
-    /// TTL for automatically created policies without their own `ttl_secs`.
+
     pub default_ttl_secs: u64,
-    /// Restrictions applied by `quarantine` when a rule doesn't specify any.
+
     pub default_restrict: Vec<Restrict>,
 
-    /// Risk points per severity are accumulated per process and decay with
-    /// this half-life.
     pub score_half_life_secs: u64,
-    /// Risk score at which a process is quarantined even if no single rule asked for it.
+
     pub quarantine_score: f64,
-    /// Risk score at which a process is killed and its binary blocked.
+
     pub kill_score: f64,
 
-    /// System-wide alert pressure (sum of severity points in the window)
-    /// that raises the posture.
     pub posture_window_secs: u64,
     pub elevated_score: f64,
     pub lockdown_score: f64,
-    /// Quiet time before the posture steps back down one level.
+
     pub posture_cooldown_secs: u64,
     pub elevated_controls: Vec<PostureControl>,
     pub lockdown_controls: Vec<PostureControl>,
 
-    /// Never killed or quarantined, whatever the rules say.
     pub protected_comms: Vec<String>,
-    /// Executables under these prefixes are never put on the exec deny-list
-    /// (blocking /usr/bin/bash would brick the box); the process is
-    /// contained instead.
+
     pub system_exe_prefixes: Vec<String>,
 }
 

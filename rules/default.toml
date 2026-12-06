@@ -1,16 +1,4 @@
-# Default detection rules.
-#
-# Each [[rule]] matches one or more event kinds; every condition under
-# [rule.match] must hold (lists match if any entry matches; globs use * and ?).
-# [rule.response].actions are carried out by the dynamic policy manager:
-#   kill, kill_parent, quarantine, quarantine_parent, block_exec, block_dest
-# On top of these, every alert adds risk points to the process, which can
-# escalate on its own (see [policy] in edr.toml).
-#
-# Event kinds: exec fork exit file_open unlink rename connect module_load
-#              ptrace priv_change bpf_load signal
 
-# ---------------------------------------------------------------- execution
 
 [[rule]]
 id = "EDR-1001"
@@ -104,7 +92,6 @@ cmdline_regex = '(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(ba|da|z)?sh\b'
 actions = ["quarantine"]
 restrict = ["net"]
 
-# -------------------------------------------------------- credential access
 
 [[rule]]
 id = "EDR-1101"
@@ -120,7 +107,6 @@ not_exe = ["*/passwd", "*/sshd", "*/sshd-session", "*/sshd-auth", "*/login", "*/
 actions = ["quarantine"]
 restrict = ["net", "exec"]
 
-# --------------------------------------------------------------- persistence
 
 [[rule]]
 id = "EDR-1201"
@@ -170,7 +156,6 @@ path = ["/etc/sudoers", "/etc/sudoers.d/*"]
 write = true
 not_exe = ["*/visudo", "*/pacman", "*/dpkg"]
 
-# ----------------------------------------------------- privilege escalation
 
 [[rule]]
 id = "EDR-1301"
@@ -197,7 +182,6 @@ not_exe = ["*/gdb", "*/strace", "*/ltrace", "*/lldb*", "*/perf", "*/rr", "*/valg
 actions = ["quarantine"]
 restrict = ["exec", "net"]
 
-# ---------------------------------------------------------------- kernel
 
 [[rule]]
 id = "EDR-1401"
@@ -219,7 +203,6 @@ events = ["bpf_load"]
 [rule.match]
 not_exe = ["*/systemd", "*/systemd-*"]
 
-# ---------------------------------------------------------------- impact
 
 [[rule]]
 id = "EDR-1501"
@@ -251,7 +234,6 @@ window_secs = 30
 [rule.response]
 actions = ["kill", "block_exec"]
 
-# --------------------------------------------------------- defense evasion
 
 [[rule]]
 id = "EDR-1601"
@@ -289,7 +271,6 @@ reason = ["self_protect"]
 actions = ["quarantine"]
 restrict = ["exec", "net"]
 
-# ------------------------------------------------------ command and control
 
 [[rule]]
 id = "EDR-1701"
@@ -304,7 +285,6 @@ not_daddr = ["127.0.0.0/8", "::1/128"]
 [rule.response]
 actions = ["block_dest"]
 
-# --------------------------------------------------- enforcement feedback
 
 [[rule]]
 id = "EDR-1801"

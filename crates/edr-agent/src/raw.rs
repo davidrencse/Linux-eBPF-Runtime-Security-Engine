@@ -1,7 +1,3 @@
-//! `#[repr(C)]` mirrors of `src/bpf/edr.h` and decoding of ring-buffer
-//! records into [`edr_core::Event`]s. Sizes are asserted here and with
-//! `_Static_assert` in the header, so the two sides cannot drift silently.
-
 use std::collections::HashMap;
 use std::mem::size_of;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -127,8 +123,6 @@ struct RawPriv {
     new_euid: u32,
 }
 
-// ---- map keys / values ----
-
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct RawConfig {
@@ -176,10 +170,8 @@ const _: () = {
     assert!(size_of::<Restriction>() == 8);
 };
 
-/// View a padding-free `#[repr(C)]` value as bytes for BPF map calls.
 pub fn as_bytes<T: Copy>(v: &T) -> &[u8] {
-    // SAFETY: only used with the plain-old-data types above, which have
-    // explicit padding fields and no invalid bit patterns.
+
     unsafe { std::slice::from_raw_parts((v as *const T).cast::<u8>(), size_of::<T>()) }
 }
 
@@ -187,7 +179,7 @@ fn read<T: Copy>(buf: &[u8], off: usize) -> Option<T> {
     if buf.len() < off + size_of::<T>() {
         return None;
     }
-    // SAFETY: bounds checked above; read_unaligned copes with any alignment.
+
     Some(unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off).cast::<T>()) })
 }
 
@@ -209,8 +201,7 @@ impl InodeKey {
 }
 
 impl NetKey {
-    /// Keys for an address; IPv4 also gets its v4-mapped IPv6 form so that
-    /// dual-stack sockets cannot sidestep a block.
+
     pub fn for_addr(addr: IpAddr, port: u16) -> Vec<Self> {
         let mut keys = Vec::new();
         match addr {
@@ -233,9 +224,6 @@ impl NetKey {
     }
 }
 
-/// Turns raw records into events: kernel boot-time stamps become wall-clock
-/// time, relative exec paths are resolved, and directory inodes reported by
-/// unlink/rename are mapped back to the watched directory paths.
 pub struct Decoder {
     boot_to_wall_ms: i64,
     dirs: HashMap<(u32, u64), String>,
@@ -378,9 +366,6 @@ impl Decoder {
             flags.untrusted_dir = true;
         }
 
-        // The event's inode identifies the executed image. Restatting a name
-        // later can observe a replacement or a different mount namespace and
-        // must never grant protection or redirect a block to an unrelated file.
         EventData::Exec {
             filename,
             args,
@@ -391,8 +376,6 @@ impl Decoder {
         }
     }
 
-    /// execve() paths may be relative (`./payload`). Resolve against the
-    /// process's cwd while it is still alive.
     fn resolve_exec_path(&self, tgid: u32, raw: &str) -> String {
         if raw.starts_with('/') || raw.is_empty() {
             return raw.to_string();
@@ -420,7 +403,6 @@ impl Decoder {
     }
 }
 
-/// Collapse `.` and `..` without touching the filesystem.
 fn normalize(p: &Path) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for comp in p.to_str().unwrap_or_default().split('/') {
@@ -435,11 +417,10 @@ fn normalize(p: &Path) -> String {
     format!("/{}", parts.join("/"))
 }
 
-/// CLOCK_REALTIME - CLOCK_BOOTTIME in milliseconds.
 fn boot_to_wall_offset_ms() -> i64 {
     fn now(clock: libc::clockid_t) -> i64 {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: valid pointer to a timespec.
+
         unsafe { libc::clock_gettime(clock, &mut ts) };
         ts.tv_sec * 1000 + ts.tv_nsec / 1_000_000
     }

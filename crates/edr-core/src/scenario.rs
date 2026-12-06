@@ -1,15 +1,3 @@
-//! Replaying recorded or hand-written event streams through the full engine
-//! with an in-memory enforcer. Powers `edr replay` and the scenario tests.
-//!
-//! File format: one JSON [`Event`] per line. Blank lines and `#` comments
-//! are ignored, except these directives:
-//!
-//! ```text
-//! # expect: EDR-1001 EDR-1701      rules that must fire
-//! # expect-not: EDR-1004           rules that must stay quiet (`*` = no alerts at all)
-//! # expect-kernel: block_dest      substrings that must appear in the enforcer log
-//! ```
-
 use anyhow::Context as _;
 
 use crate::config::Config;
@@ -65,7 +53,7 @@ pub struct ScenarioResult {
 }
 
 impl ScenarioResult {
-    /// Check the scenario's `expect*` directives; returns failures.
+
     pub fn verify(&self, s: &Scenario) -> Vec<String> {
         let fired: Vec<&str> = self.alerts.iter().map(|a| a.rule_id.as_str()).collect();
         let mut problems = Vec::new();
@@ -92,7 +80,6 @@ impl ScenarioResult {
     }
 }
 
-/// Run a scenario. Pass a `Store` to keep the evidence (e.g. `--db`).
 pub fn run(
     cfg: &Config,
     rules: Vec<Rule>,
@@ -107,7 +94,7 @@ pub fn run(
         rules,
         Box::new(enforcer.clone()),
         store,
-        u32::MAX, // no agent process in a replay
+        u32::MAX,
         "replay",
         start,
     )?;

@@ -1,18 +1,3 @@
-//! User-space brain of the EDR engine.
-//!
-//! Data flows through the modules in this order:
-//!
-//! ```text
-//! kernel ring buffer ─► event ─► enrich ─► detect ─► policy ─► enforcer (BPF maps)
-//!                                   │          │         │
-//!                                   └──────────┴─────────┴──► storage (SQLite evidence)
-//! ```
-//!
-//! Nothing in this crate touches BPF directly: enforcement goes through the
-//! [`policy::Enforcer`] trait, which the agent implements over BPF maps and
-//! tests/replay implement in memory. That keeps every decision testable
-//! without root or a kernel.
-
 pub mod config;
 pub mod control;
 pub mod detect;

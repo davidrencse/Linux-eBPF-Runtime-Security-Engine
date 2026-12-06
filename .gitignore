@@ -1,4 +1,10 @@
 target/
+formal/tools/
+states/
+formal/states/
+formal/*_TTrace_*
+graphify-out/cache/
+graphify-out/.*
 *.db
 *.db-*
 *.jsonl.recorded

@@ -1,9 +1,3 @@
-//! Normalized security events.
-//!
-//! The agent decodes raw ring-buffer records into [`Event`]; replay files are
-//! JSON lines of the same type, so a recorded incident can be fed back
-//! through the exact same pipeline.
-
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::net::IpAddr;
@@ -69,15 +63,14 @@ impl fmt::Display for EventKind {
     }
 }
 
-/// What the kernel did with the operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     #[default]
     Allowed,
-    /// Blocked with -EPERM by a BPF LSM program.
+
     Denied,
-    /// Matched a policy but was allowed (monitor mode or no BPF LSM).
+
     Audit,
 }
 
@@ -138,10 +131,10 @@ impl DenyReason {
 pub struct ExecFlags {
     pub stdin_socket: bool,
     pub stdout_socket: bool,
-    /// Executable has no links: memfd_create / O_TMPFILE / fexecve of a deleted file.
+
     pub anon_exe: bool,
     pub setuid: bool,
-    /// Executable lives under one of the configured untrusted directories.
+
     pub untrusted_dir: bool,
 }
 
@@ -156,7 +149,7 @@ pub enum Proto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Event {
-    /// Wall-clock time, milliseconds since the Unix epoch.
+
     pub ts_ms: u64,
     #[serde(default)]
     pub pid: u32,
@@ -192,7 +185,7 @@ pub enum EventData {
         dev: u32,
         #[serde(default)]
         ino: u64,
-        /// Executable mtime, seconds since the epoch (0 = unknown).
+
         #[serde(default)]
         mtime: i64,
         #[serde(default)]
@@ -264,7 +257,6 @@ pub enum EventData {
     },
 }
 
-/// open(2) flag bits used by rules.
 pub const O_ACCMODE: u32 = 0o3;
 pub const O_CREAT: u32 = 0o100;
 pub const O_TRUNC: u32 = 0o1000;
@@ -288,8 +280,6 @@ impl Event {
         }
     }
 
-    /// Paths this event touches (exec target, opened/unlinked file, both
-    /// sides of a rename, module name).
     pub fn paths(&self) -> Vec<&str> {
         match &self.data {
             EventData::Exec { filename, .. } => vec![filename],
@@ -300,7 +290,6 @@ impl Event {
         }
     }
 
-    /// Does this event modify a file? Unlink and rename always do.
     pub fn is_write(&self) -> bool {
         match &self.data {
             EventData::FileOpen { write, .. } => *write,
@@ -313,7 +302,6 @@ impl Event {
         self.verdict == Verdict::Denied
     }
 
-    /// One-line human description, e.g. `connect 10.0.2.2:4444/tcp`.
     pub fn summary(&self) -> String {
         let mut s = match &self.data {
             EventData::Exec {

@@ -1,5 +1,3 @@
-//! Small helpers shared across the crate.
-
 use std::net::IpAddr;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,8 +23,6 @@ pub fn format_ts(ts_ms: u64) -> String {
         .unwrap_or_else(|| ts_ms.to_string())
 }
 
-/// Shell-style glob: `*` matches any run of characters (including `/`),
-/// `?` matches exactly one. Everything else is literal.
 pub fn glob_match(pattern: &str, text: &str) -> bool {
     let p = pattern.as_bytes();
     let t = text.as_bytes();
@@ -57,7 +53,6 @@ pub fn any_glob(patterns: &[String], text: &str) -> bool {
     patterns.iter().any(|p| glob_match(p, text))
 }
 
-/// An IPv4 or IPv6 network in CIDR notation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cidr {
     addr: IpAddr,
@@ -92,7 +87,6 @@ impl Cidr {
     }
 }
 
-/// IPv4-mapped IPv6 addresses (::ffff:a.b.c.d) compare as IPv4.
 pub fn normalize_ip(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
@@ -105,23 +99,18 @@ pub fn is_local_ip(ip: &IpAddr) -> bool {
     ip.is_loopback() || ip.is_unspecified()
 }
 
-/// The kernel stores `dev_t` as `major << 20 | minor`; `stat(2)` returns the
-/// glibc encoding. BPF map keys must use the kernel form.
 pub fn kernel_dev(st_dev: u64) -> u32 {
     let major = ((st_dev >> 8) & 0xfff) | ((st_dev >> 32) & !0xfff);
     let minor = (st_dev & 0xff) | ((st_dev >> 12) & !0xff);
     ((major << 20) | (minor & 0xfffff)) as u32
 }
 
-/// (kernel dev, inode) for a path, following symlinks.
 pub fn inode_of(path: &Path) -> std::io::Result<(u32, u64)> {
     use std::os::unix::fs::MetadataExt;
     let md = std::fs::metadata(path)?;
     Ok((kernel_dev(md.dev()), md.ino()))
 }
 
-/// Expand `*` in individual path segments (e.g. `/home/*/.ssh`). Paths
-/// without wildcards are returned as-is if they exist.
 pub fn expand_path_glob(pattern: &str) -> Vec<String> {
     let mut current = vec![String::from("/")];
     for seg in pattern.split('/').filter(|s| !s.is_empty()) {
@@ -190,9 +179,9 @@ mod tests {
 
     #[test]
     fn dev_encoding() {
-        // glibc makedev(8, 1) = 0x801; kernel MKDEV(8, 1) = 8 << 20 | 1
+
         assert_eq!(kernel_dev(0x801), (8 << 20) | 1);
-        // makedev(259, 2) = 0x10302
+
         assert_eq!(kernel_dev(0x10302), (259 << 20) | 2);
     }
 }

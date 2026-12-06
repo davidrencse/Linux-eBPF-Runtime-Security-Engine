@@ -1,5 +1,3 @@
-//! Loading, attaching and talking to the kernel programs.
-
 use anyhow::{bail, Context as _};
 use libbpf_rs::skel::{OpenSkel, Skel, SkelBuilder};
 use libbpf_rs::{Link, MapCore, MapFlags, MapHandle, OpenObject, RingBufferBuilder};
@@ -27,14 +25,13 @@ mod skel {
 }
 use skel::{EdrSkel, EdrSkelBuilder};
 
-/// Which flavour of security-hook programs got loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookMode {
-    /// BPF LSM: observe and block.
+
     Lsm,
-    /// fentry on security_*(): observe only.
+
     Fentry,
-    /// Only the exec/fork/exit tracepoints.
+
     TracepointsOnly,
 }
 
@@ -76,18 +73,17 @@ pub struct Handles {
 }
 
 fn bump_memlock_rlimit() {
-    // Kernels before 5.11 charge BPF maps against RLIMIT_MEMLOCK.
+
     let rl = libc::rlimit {
         rlim_cur: libc::RLIM_INFINITY,
         rlim_max: libc::RLIM_INFINITY,
     };
-    // SAFETY: valid rlimit struct.
+
     unsafe { libc::setrlimit(libc::RLIMIT_MEMLOCK, &rl) };
 }
 
 fn open_and_load(ringbuf_bytes: u32, mode: HookMode) -> anyhow::Result<EdrSkel<'static>> {
-    // The skeleton borrows its backing storage; leaking it gives a 'static
-    // skeleton that lives for the whole agent run (a few bytes per attempt).
+
     let storage: &'static mut MaybeUninit<OpenObject> = Box::leak(Box::new(MaybeUninit::uninit()));
     let mut open = EdrSkelBuilder::default()
         .open(storage)
@@ -108,8 +104,7 @@ fn open_and_load(ringbuf_bytes: u32, mode: HookMode) -> anyhow::Result<EdrSkel<'
 }
 
 impl Kernel {
-    /// Load the best set of programs this kernel supports, falling back
-    /// LSM → fentry → tracepoints only.
+
     pub fn load(ringbuf_mb: u32, allow_lsm: bool) -> anyhow::Result<Self> {
         bump_memlock_rlimit();
         let bytes = ringbuf_mb.clamp(1, 1024).next_power_of_two() * 1024 * 1024;
@@ -160,8 +155,6 @@ impl Kernel {
         })
     }
 
-    /// Attach every loaded program. Tracepoints are mandatory; a security
-    /// hook that fails to attach is reported and skipped.
     pub fn attach(&mut self) -> anyhow::Result<()> {
         for prog in self.skel.object().progs_mut() {
             if !prog.autoload() {
@@ -186,7 +179,6 @@ impl Kernel {
         self.links.len()
     }
 
-    /// Can the loaded programs block operations?
     pub fn can_block(&self) -> bool {
         self.mode == HookMode::Lsm
     }
@@ -197,9 +189,6 @@ fn put<K: Copy, V: Copy>(map: &MapHandle, k: &K, v: &V) -> anyhow::Result<()> {
         .with_context(|| format!("updating BPF map {}", map.name().to_string_lossy()))
 }
 
-/// Write the sensor configuration (watched files, untrusted dirs, protected
-/// agent files) into the kernel. Returns the dir-inode → path table the
-/// decoder needs to print full paths for unlink/rename.
 pub fn populate_sensors(
     h: &Handles,
     cfg: &edr_core::Config,
@@ -253,7 +242,6 @@ pub fn populate_sensors(
     Ok(dirs)
 }
 
-/// Files the agent protects from tampering when `self_protect` is on.
 pub fn protected_files(cfg: &edr_core::Config, config_path: &Path) -> Vec<(String, u32)> {
     let rw = PROTECT_WRITE | PROTECT_DELETE;
     let mut out = Vec::new();
@@ -264,8 +252,7 @@ pub fn protected_files(cfg: &edr_core::Config, config_path: &Path) -> Vec<(Strin
     if let Some(r) = &cfg.agent.rules {
         out.push((r.to_string_lossy().into_owned(), rw));
     }
-    // The database is written through the agent itself (exempt), and the
-    // CLI must still open it, so only deletion/replacement is denied.
+
     out.push((cfg.db_path().to_string_lossy().into_owned(), PROTECT_DELETE));
     out.push((
         cfg.agent.data_dir.join("alerts.jsonl").to_string_lossy().into_owned(),
@@ -274,7 +261,6 @@ pub fn protected_files(cfg: &edr_core::Config, config_path: &Path) -> Vec<(Strin
     out
 }
 
-/// Sum of the per-CPU "ring buffer full" counters.
 pub fn dropped_events(h: &Handles) -> u64 {
     h.dropped
         .lookup_percpu(as_bytes(&0u32), MapFlags::ANY)
@@ -288,7 +274,6 @@ pub fn dropped_events(h: &Handles) -> u64 {
         .unwrap_or(0)
 }
 
-/// Enforcement through BPF maps; kills via kill(2).
 pub struct BpfEnforcer {
     config_map: MapHandle,
     restricted: MapHandle,
@@ -322,7 +307,7 @@ impl BpfEnforcer {
 }
 
 fn delete<K: Copy>(map: &MapHandle, k: &K) {
-    // Missing keys are fine: the kernel drops a process's entry on exit.
+
     if let Err(e) = map.delete(as_bytes(k)) {
         log::debug!("delete from {}: {e}", map.name().to_string_lossy());
     }
@@ -347,8 +332,7 @@ impl Enforcer for BpfEnforcer {
     }
 
     fn release_process_policy(&mut self, tgid: u32, id: u32, _: bool) -> anyhow::Result<()> {
-        // Revoke before scanning: forks racing the scan inherit an inactive ID.
-        // Keep the ID locally until deletion succeeds, even if the parent exited.
+
         self.restriction_policies.delete(as_bytes(&id))?;
         if self.process_policies.get(&tgid) == Some(&id) {
             self.process_policies.remove(&tgid);
@@ -398,7 +382,7 @@ impl Enforcer for BpfEnforcer {
     }
 
     fn kill(&mut self, tgid: u32) -> anyhow::Result<()> {
-        // SAFETY: plain syscall.
+
         if unsafe { libc::kill(tgid as libc::pid_t, libc::SIGKILL) } != 0 {
             let err = std::io::Error::last_os_error();
             if err.raw_os_error() == Some(libc::ESRCH) {
@@ -419,7 +403,6 @@ pub enum Collected {
     Died(String),
 }
 
-/// Poll the ring buffer on its own thread and forward decoded events.
 pub fn spawn_collector(
     events: MapHandle,
     mut decoder: Decoder,
@@ -434,7 +417,7 @@ pub fn spawn_collector(
             let added = builder.add(&events, move |data: &[u8]| {
                 if let Some(ev) = decoder.decode(data) {
                     if cb_tx.send(Collected::Event(ev)).is_err() {
-                        return -1; // engine is gone; stop polling
+                        return -1;
                     }
                 }
                 0
@@ -476,10 +459,10 @@ mod tests {
         let handles = kernel.handles().unwrap();
         let mut enforcer = BpfEnforcer::new(&handles, RawConfig::default(), false).unwrap();
         enforcer.restrict_process(100, 3, 7).unwrap();
-        // sched_process_fork copies this exact map value into the child.
+
         put(&handles.restricted, &101u32, &Restriction { flags: 3, policy_id: 7 }).unwrap();
         enforcer.restrict_process(102, 1, 8).unwrap();
-        // The exit hook can remove the parent's entry before user space reacts.
+
         handles.restricted.delete(as_bytes(&100u32)).unwrap();
         enforcer.release_process(100).unwrap();
         assert!(handles.restricted.lookup(as_bytes(&101u32), MapFlags::ANY).unwrap().is_none(),

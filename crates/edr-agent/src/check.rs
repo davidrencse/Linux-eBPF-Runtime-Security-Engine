@@ -1,5 +1,3 @@
-//! `edr check`: can this kernel run the agent, and with what capabilities?
-
 use std::io::Read;
 use std::path::Path;
 
@@ -16,7 +14,7 @@ fn kernel_config() -> Option<String> {
     if let Ok(s) = std::fs::read_to_string(&boot) {
         return Some(s);
     }
-    // /proc/config.gz needs gzip; shell out rather than pull in a crate.
+
     let out = std::process::Command::new("zcat")
         .arg("/proc/config.gz")
         .output()
@@ -59,7 +57,6 @@ pub fn run() -> bool {
         hint: Some("needs CONFIG_DEBUG_INFO_BTF=y (CO-RE relocations)".into()),
     });
 
-    // SAFETY: geteuid has no preconditions.
     let root = unsafe { libc::geteuid() } == 0;
     checks.push(Check {
         ok: root,

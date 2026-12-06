@@ -1,0 +1,46 @@
+{
+  "lean": {
+    "exit_code": 0,
+    "command": [
+      "lean",
+      "formal/Policy.lean"
+    ]
+  },
+  "tlc": {
+    "exit_code": 0,
+    "command": [
+      "java",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "C:\\Users\\david\\Desktop\\Linux-eBPF-Runtime-Security-Engine\\formal\\tools\\tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-config",
+      "Quarantine.cfg",
+      "Quarantine"
+    ]
+  },
+  "tlc-mutant": {
+    "exit_code": 12,
+    "command": [
+      "java",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "C:\\Users\\david\\Desktop\\Linux-eBPF-Runtime-Security-Engine\\formal\\tools\\tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-config",
+      "Quarantine.cfg",
+      "Quarantine"
+    ]
+  },
+  "sources": {
+    "formal/Policy.lean": "90918fc3ba0d219683675c5b45b3d75f93f0bc17a3c731b6cb6317716f945764",
+    "formal/Quarantine.tla": "6fb6111c5152420bb3dc482f35f7cca8a41320c0af8287e6e578babe8957e269",
+    "formal/Quarantine.cfg": "448876edc88db29a9bde9ffb8bb27f37dd846b44f353471109f1888135113777",
+    "lean-toolchain": "42779d67b81608af8a12aa4328d2ab47ca201925b3b2bd68369587b5340bb434"
+  },
+  "tlc_jar_sha256": "28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b"
+}

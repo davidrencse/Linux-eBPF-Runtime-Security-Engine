@@ -1,6 +1,3 @@
-//! Every file in /scenarios is replayed through the full engine with the
-//! default config and built-in rules; its `# expect*` directives must hold.
-
 use std::path::PathBuf;
 
 use edr_core::config::{Config, Mode};
@@ -57,7 +54,7 @@ fn credential_theft_escalates_to_lockdown() {
     let s = load("credential-theft-persistence.jsonl");
     let r = scenario::run(&Config::default(), load_rules(None).unwrap(), &s, None, |_| {}).unwrap();
     assert_eq!(r.posture, Posture::Lockdown);
-    // The parent shell was contained by accumulated risk, not by a rule.
+
     let escalation = r
         .alerts
         .iter()
@@ -65,7 +62,7 @@ fn credential_theft_escalates_to_lockdown() {
         .find(|x| x.action == "escalate:quarantine" && x.target.contains("5000"))
         .expect("parent shell should be escalated");
     assert_eq!(escalation.outcome, Outcome::Applied);
-    // /usr/bin/tee is a system binary: never put on the exec deny-list.
+
     assert!(r.kernel.blocked_exes.is_empty());
 }
 
@@ -91,7 +88,7 @@ fn monitor_mode_installs_policies_but_never_kills() {
 fn policies_expire_and_posture_relaxes() {
     let mut s = load("reverse-shell-nc.jsonl");
     let last = s.events.last().unwrap().clone();
-    // Two hours of silence: an exit event far in the future drives the clock.
+
     let mut later = last.clone();
     later.ts_ms += 2 * 3600 * 1000;
     later.tgid = 99_999;
@@ -120,7 +117,7 @@ fn evidence_is_persisted() {
     let alerts = ro.query_alerts(&AlertQuery { limit: 0, ..Default::default() }).unwrap();
     assert_eq!(alerts.len(), r.alerts.len());
     let dropper = alerts.iter().find(|a| a.rule_id == "EDR-1005").unwrap();
-    // The miner's evidence includes the sibling curl that downloaded it.
+
     assert!(dropper.evidence.iter().any(|e| e.comm == "curl"), "session evidence attached");
     let policies = ro.query_policies(false, 0).unwrap();
     assert!(policies.iter().any(|p| p.policy.target.kind() == "block_exec"));

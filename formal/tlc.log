@@ -1,0 +1,32 @@
+TLC2 Version 2026.12.06.053005 (rev: ee917f6)
+Running breadth-first search Model-Checking with fp 25 and seed -8475410323984278809 with 1 worker on 20 cores with 3572MB heap and 64MB offheap memory [pid: 22996] (Windows 11 10.0 amd64, Eclipse Adoptium 17.0.8.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file C:\Users\david\Desktop\Linux-eBPF-Runtime-Security-Engine\formal\Quarantine.tla
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\Naturals.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\FiniteSets.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\TLC.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\_TLCTrace.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\Sequences.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\TLCExt.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file C:\Users\david\AppData\Local\Temp\tlc-161527401821943045\Integers.tla (jar:file:/C:/Users/david/Desktop/Linux-eBPF-Runtime-Security-Engine/formal/tools/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module Quarantine
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module Quarantine
+Starting... (2026-12-06 09:59:21)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-06 09:59:21.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 3.8E-12
+32945 states generated, 2256 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 12.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 3).
+Finished in 02s at (2026-12-06 09:59:21)

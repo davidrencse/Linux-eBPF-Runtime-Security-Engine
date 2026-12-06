@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Harmless behaviours that the detection rules are written to catch.
-# Run inside the test VM while `sudo edr run` is active in another terminal.
-# Nothing here reaches the internet or modifies real system files: targets are
-# decoys under a temp directory, and network traffic goes to 127.0.0.1 or
-# TEST-NET addresses that are dropped by design.
 set -uo pipefail
 
 DECOY=$(mktemp -d /tmp/edr-sim.XXXXXX)

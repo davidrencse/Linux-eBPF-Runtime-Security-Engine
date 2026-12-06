@@ -1,20 +1,12 @@
-# EDR agent configuration. Every key is optional; these are the defaults.
-# Install to /etc/edr/edr.toml (scripts/install.sh does this).
 
 [agent]
-# "enforce": kernel blocks (-EPERM) and kill responses run.
-# "monitor": policies are still installed but the kernel only audits.
 mode = "enforce"
 data_dir = "/var/lib/edr"
 socket = "/run/edr.sock"
-# rules = "/etc/edr/rules.toml"   # default: built-in rules/default.toml
 ringbuf_mb = 16
-# Deny signals, ptrace and writes aimed at the agent and its files.
-# Stop the agent with `edr shutdown` (Ctrl-C in its terminal also works).
 self_protect = true
 
 [storage]
-# "all" | "security" (no fork/exit, no loopback connects) | "alerts_only"
 store_events = "security"
 events_retention_days = 7
 alerts_retention_days = 90
@@ -28,7 +20,6 @@ watch_write = [
   "/root/.bashrc", "/root/.profile", "/root/.ssh/authorized_keys",
   "/home/*/.bashrc", "/home/*/.profile", "/home/*/.zshrc", "/home/*/.ssh/authorized_keys",
 ]
-# Writes, creations and deletions directly inside these directories.
 watch_dirs = [
   "/etc", "/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/sudoers.d",
   "/etc/profile.d", "/etc/systemd/system", "/etc/systemd/system/multi-user.target.wants",
@@ -41,13 +32,10 @@ untrusted_exec_dirs = ["/tmp", "/dev/shm", "/var/tmp", "/run/user"]
 default_ttl_secs = 3600
 default_restrict = ["exec", "net"]
 
-# Per-process risk: low=10 medium=25 high=50 critical=100 points per alert,
-# half to the parent, halving every score_half_life_secs.
 score_half_life_secs = 600
 quarantine_score = 60.0
 kill_score = 150.0
 
-# System posture from total alert points in the window.
 posture_window_secs = 600
 elevated_score = 100.0
 lockdown_score = 250.0

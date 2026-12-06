@@ -1,7 +1,3 @@
-//! Context enrichment: a live process table built from a /proc snapshot and
-//! kept current from fork/exec/exit events, so each event can be judged
-//! with its executable, command line, user and ancestry attached.
-
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -10,7 +6,6 @@ use std::path::Path;
 use crate::event::{Event, EventData, Verdict};
 use crate::util::{basename, is_local_ip};
 
-/// Keep exited processes around this long so late events still enrich.
 const EXIT_GRACE_MS: u64 = 30_000;
 const MAX_ANCESTRY: usize = 8;
 
@@ -25,14 +20,13 @@ pub struct ProcessInfo {
     pub start_ms: u64,
     pub exe_dev: u32,
     pub exe_ino: u64,
-    /// Made at least one non-loopback outbound connection.
+
     pub has_network: bool,
     pub last_dest: Option<(IpAddr, u16)>,
     #[serde(skip)]
     pub exited_ms: Option<u64>,
 }
 
-/// The context attached to every event before detection.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Context {
     pub exe: String,
@@ -41,7 +35,7 @@ pub struct Context {
     pub parent_tgid: u32,
     pub parent_comm: String,
     pub parent_exe: String,
-    /// Ancestors from the parent upwards, as `comm(tgid)`.
+
     pub ancestors: Vec<String>,
     #[serde(skip)]
     pub ancestor_comms: Vec<String>,
@@ -84,7 +78,6 @@ impl ProcessTable {
         self.procs.insert(info.tgid, info);
     }
 
-    /// Load user names from an /etc/passwd-format file.
     pub fn load_users(&mut self, passwd: &Path) {
         if let Ok(text) = std::fs::read_to_string(passwd) {
             for line in text.lines() {
@@ -105,7 +98,6 @@ impl ProcessTable {
             .unwrap_or_else(|| uid.to_string())
     }
 
-    /// Snapshot every process under `proc_root` (normally `/proc`).
     pub fn scan_proc(&mut self, proc_root: &Path, now_ms: u64) -> usize {
         let Ok(rd) = std::fs::read_dir(proc_root) else {
             return 0;
@@ -123,10 +115,8 @@ impl ProcessTable {
         n
     }
 
-    /// Apply an event's effect on process state. Call before [`Self::context`].
     pub fn observe(&mut self, ev: &Event) {
-        // Processes we have never seen (started before the snapshot or
-        // events lost to ring-buffer overflow) are created from the header.
+
         let entry = self.procs.entry(ev.tgid).or_insert_with(|| ProcessInfo {
             tgid: ev.tgid,
             ppid: ev.ppid,
@@ -219,7 +209,6 @@ impl ProcessTable {
         EnrichedEvent { event: ev, ctx }
     }
 
-    /// Drop processes that exited more than the grace period ago.
     pub fn gc(&mut self, now_ms: u64) -> Vec<u32> {
         let dead: Vec<u32> = self
             .procs
@@ -261,7 +250,7 @@ fn read_proc_entry(dir: &Path, tgid: u32, now_ms: u64) -> Option<ProcessInfo> {
         .map(|b| split_nul(&b))
         .unwrap_or_default();
     if info.exe.is_empty() {
-        // Kernel threads have no exe; keep the comm so rules can see them.
+
         info.exe = format!("[{}]", info.comm);
     }
     if let Ok((dev, ino)) = crate::util::inode_of(&dir.join("exe")) {
@@ -271,7 +260,6 @@ fn read_proc_entry(dir: &Path, tgid: u32, now_ms: u64) -> Option<ProcessInfo> {
     Some(info)
 }
 
-/// Split a NUL-separated argv buffer.
 pub fn split_nul(buf: &[u8]) -> Vec<String> {
     buf.split(|b| *b == 0)
         .filter(|s| !s.is_empty())
@@ -279,7 +267,6 @@ pub fn split_nul(buf: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// Is `comm` (or the basename of `exe`) in `names`? Used by policy guards.
 pub fn name_in(names: &[String], comm: &str, exe: &str) -> bool {
     names.iter().any(|n| n == comm || n == basename(exe))
 }
@@ -337,8 +324,7 @@ mod tests {
         assert_eq!(en.ctx.exe, "/bin/sh");
         assert_eq!(en.ctx.parent_comm, "python3");
         assert!(en.ctx.parent_has_network);
-        // The forked child inherited has_network, which is correct: it
-        // shares the parent's sockets until exec.
+
         assert!(en.ctx.process_has_network);
         assert_eq!(en.ctx.cmdline, "sh -i");
     }

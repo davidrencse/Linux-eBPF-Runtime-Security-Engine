@@ -1,0 +1,7 @@
+'EDR.revoked_family_inactive' depends on axioms: [propext, Quot.sound]
+'EDR.revoke_preserves_other_policy' depends on axioms: [propext, Quot.sound]
+'EDR.fork_after_revoke_cannot_escape' depends on axioms: [propext, Quot.sound]
+'EDR.revoke_after_fork_cannot_escape' depends on axioms: [propext, Quot.sound]
+'EDR.monitor_never_records_kill' depends on axioms: [propext]
+'EDR.failed_kill_is_retryable' depends on axioms: [propext]
+'EDR.failed_flush_preserves_evidence' does not depend on any axioms
