@@ -62,6 +62,29 @@ The engine thread owns process, detection, policy, risk, and evidence state. Col
 
 ### Kernel/userspace boundary
 
+```mermaid
+flowchart LR
+  subgraph Build[Build environment]
+    Cargo[Cargo and Rust]
+    Clang[Clang BPF compiler]
+    BTF[Kernel type headers]
+    BTF --> Clang
+    Clang --> Cargo
+  end
+  subgraph Host[Monitored Linux host]
+    Binary[edr binary with embedded BPF object]
+    Config[Local TOML configuration and rules]
+    KernelBTF[Running kernel BTF]
+    Loaded[Loaded programs and maps]
+    Files[Local SQLite and JSONL evidence]
+    Config --> Binary
+    KernelBTF --> Loaded
+    Binary --> Loaded
+    Binary --> Files
+  end
+  Cargo --> Binary
+```
+
 Kernel programs consult maps rather than interpreting rules. Detection is asynchronous: an initial suspicious operation may complete before userspace installs a response. Once installed, a matching LSM policy can deny operations without a userspace round trip. Blocking requires the relevant hook to have attached successfully.
 
 | Map | Key | Purpose |
@@ -112,11 +135,61 @@ README.md is the only maintained Markdown document. Code comments are removed. S
 
 ### Adaptive enforcement
 
+```mermaid
+sequenceDiagram
+  participant K as Kernel sensor
+  participant C as Collector
+  participant E as Engine
+  participant D as Detector
+  participant P as PolicyManager
+  participant B as BpfEnforcer
+  participant S as Evidence store
+  K->>C: Ring-buffer record
+  C->>E: Decoded event with captured identity
+  E->>D: Enriched event
+  D-->>E: Detections after threshold and dedup
+  E->>P: Respond and accumulate risk
+  P->>B: Install restriction or send signal
+  B-->>P: Success or failure
+  P-->>E: Action outcome and policy changes
+  E->>S: Alert, evidence, policy history
+  Note over K,B: Subsequent operations consult installed kernel maps
+```
+
 Severity points: info 0, low 10, medium 25, high 50, critical 100. Half the points also go to the parent. Defaults quarantine at 60, kill at 150, and halve scores every 600 seconds. Automatic policies last 3,600 seconds and ordinarily restrict execution/network operations.
 
 Host pressure sums alert points over 600 seconds. Elevated posture starts at 100; lockdown at 250. Elevated controls deny untrusted execution and ptrace; lockdown adds modules and foreign BPF program loads. A 900-second quiet period lowers automatic posture one level. Operators can set a manual posture/TTL or return control to automatic mode.
 
 Forked children inherit a quarantine policy ID. Effective restrictions consult the active-policy map, so revoking an ID disables the family even if a fork races cleanup. Parent exit retains the family policy until TTL/release. Reused parent PIDs receive separate policies. Independently assigned policies survive another family's revocation.
+
+```mermaid
+flowchart TB
+  Parent[Parent TGID 100] --> ID7[Policy ID 7]
+  Child[Inherited child TGID 101] --> ID7
+  Grandchild[Inherited grandchild TGID 102] --> ID7
+  Independent[Independently quarantined TGID 103] --> ID8[Policy ID 8]
+  ID7 --> Revoke[Delete active entry for ID 7]
+  Revoke --> Inactive[All ID 7 lookups become inactive]
+  ID8 --> Active[ID 8 remains active]
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Requested
+  Requested --> Active: Kernel update succeeds
+  Requested --> Failed: Kernel update fails
+  Failed --> Requested: Retry
+  Active --> Active: Merge restrictions or extend expiry
+  Active --> FamilyActive: Parent exits
+  FamilyActive --> Revoking: TTL or explicit release
+  Active --> Revoking: TTL or explicit release
+  Revoking --> Released: Kernel revoke succeeds
+  Revoking --> Retryable: Kernel revoke fails
+  Retryable --> Revoking: Retry
+  Released --> [*]
+```
+
+This lifecycle diagram describes the intended successful/retry paths. Parent exit does not imply that all descendants have exited. A reused parent TGID starts a distinct policy lifecycle.
 
 ## Build and installation
 
@@ -223,6 +296,39 @@ Responses: `kill`, `kill_parent`, `quarantine`, `quarantine_parent`, `block_exec
 
 ## Evidence and storage
 
+```mermaid
+erDiagram
+  ALERT ||--o{ EVENT : "embeds recent event evidence in JSON"
+  ALERT ||--o{ POLICY : "may originate"
+  EVENT {
+    integer id
+    integer ts_ms
+    integer tgid
+    text json
+  }
+  ALERT {
+    text id
+    text rule_id
+    text severity
+    text json
+  }
+  POLICY {
+    integer id
+    text alert_id
+    integer expires_ms
+    integer removed_ms
+    text json
+  }
+  AUDIT_LOG {
+    integer id
+    integer ts_ms
+    text kind
+    text detail
+  }
+```
+
+The relationships above are logical associations; SQLite does not declare foreign-key constraints between these tables. Alert evidence embeds event objects, rather than referencing event row IDs. Operator-created policies can have no originating alert.
+
 SQLite WAL stores events, alerts, policies, and audit history. Events batch into transactions. A failed transaction keeps the in-memory batch for retry; successful commit clears it. Alerts include event/context, evidence, responses/outcomes, risk, and posture. Policy merges update persistent restrictions/expiry.
 
 `alerts.jsonl` appends alerts independently of SQLite retention and is not rotated by the agent. Monitor disk usage and arrange external rotation. Row deletion need not reduce allocated database file size. Installer permissions protect the data directory; direct daemon startup depends on existing permissions and umask. In-memory retry does not survive a daemon crash.
@@ -242,6 +348,22 @@ Use a disposable Linux environment for privileged checks. The ignored map regres
 `scripts/simulate.sh` uses temporary files, credential reads without retained output, and loopback/TEST-NET addresses. Separate `mv` processes do not reliably meet a per-process ransomware threshold; use the replay fixture for that assertion.
 
 ## Formal verification
+
+```mermaid
+flowchart LR
+  Source[Rust and C implementation] --> Tests[Implementation regression tests]
+  Source -. Manual correspondence review .-> Lean[Lean abstract definitions]
+  Source -. Manual correspondence review .-> TLA[TLA transition system]
+  Lean --> Kernel[Lean kernel checks seven theorems]
+  TLA --> TLC[TLC explores finite reachable states]
+  TLA --> Mutant[Disable revocation in temporary model]
+  Mutant --> Counterexample[TLC must detect invariant violation]
+  Kernel --> Evidence[Logs and source hashes]
+  TLC --> Evidence
+  Counterexample --> Evidence
+```
+
+Dashed edges are manual abstraction boundaries. No automatic refinement proof connects the Rust/C implementation to either formal model.
 
 ### Lean 4
 
