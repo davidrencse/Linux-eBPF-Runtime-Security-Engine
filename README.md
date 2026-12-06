@@ -120,7 +120,6 @@ The shared event ABI has a 64-byte header and 616-byte total record. Rust size a
 | `scenarios/` | Seven JSONL fixtures including benign activity |
 | `formal/` | Lean source, TLA+ model/config, verification evidence |
 | `graphify-out/` | Graph JSON, analysis, interactive HTML |
-| `scripts/` | Installation, simulation, verification utilities |
 
 README.md is the only maintained Markdown document. Code comments are removed. Shell shebangs and JSONL `# expect` directives remain because they control execution/test assertions.
 
@@ -215,7 +214,17 @@ bpftool btf dump file /sys/kernel/btf/vmlinux format c > /tmp/vmlinux/vmlinux.h
 EDR_VMLINUX_DIR=/tmp/vmlinux cargo build --release --locked
 ```
 
-`EDR_BPF_CFLAGS` supplies extra Clang arguments. `sudo ./scripts/install.sh` builds and installs `/usr/local/bin/edr`, config/rules under `/etc/edr`, and a mode-0700 `/var/lib/edr`. Installation overwrites installed config/rules. Save local edits first. Embedded rules are used unless `agent.rules` selects a file.
+`EDR_BPF_CFLAGS` supplies extra Clang arguments. Install a release build with:
+
+```sh
+cargo build --release --locked -p edr-agent
+sudo install -Dm755 target/release/edr /usr/local/bin/edr
+sudo install -Dm644 config/edr.toml /etc/edr/edr.toml
+sudo install -Dm644 rules/default.toml /etc/edr/rules.toml
+sudo install -d -m 0700 /var/lib/edr
+```
+
+Installation overwrites installed config/rules. Save local edits first. Embedded rules are used unless `agent.rules` selects a file.
 
 ## Operation and CLI
 
@@ -345,7 +354,7 @@ cargo run -p edr-agent -- replay scenarios/ransomware.jsonl --check
 
 Use a disposable Linux environment for privileged checks. The ignored map regression loads BPF programs/maps without attaching live enforcement hooks. The suite has 35 tests including that check. Scenario `# expect` directives are executable assertions. Replay uses the same engine, but does not emulate syscall timing, attachment, or actual kernel fork inheritance.
 
-`scripts/simulate.sh` uses temporary files, credential reads without retained output, and loopback/TEST-NET addresses. Separate `mv` processes do not reliably meet a per-process ransomware threshold; use the replay fixture for that assertion.
+Use the replay fixtures for repeatable ransomware threshold assertions. Separate `mv` processes do not reliably meet a per-process rename threshold.
 
 ## Formal verification
 
@@ -392,13 +401,9 @@ These properties quantify arbitrary natural IDs in the abstract model. They do n
 
 TLC completed 32,945 generated states, 2,256 distinct states, depth 12, with no queued states or invariant errors. This establishes safety within that finite model, not an unbounded TLA+ theorem or liveness/fairness proof. TTL is abstracted to revoke; restriction flags to active/inactive; successful map updates to atomic transitions. Numeric overflow, capacity exhaustion, event loss, kernel failures, time decay, and the complete syscall surface are outside scope.
 
-Download [official tla2tools.jar](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into `formal/tools/` (ignored by Git), or set `TLA2TOOLS_JAR` for the runner. Record the actual jar hash/version; a release label alone does not identify its bytes.
+Download [official tla2tools.jar](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into `formal/tools/` (ignored by Git). Record the actual jar hash/version; a release label alone does not identify its bytes.
 
-```sh
-python scripts/verify_formal.py
-```
-
-The runner checks Lean, runs TLC, then disables revocation in a temporary model and requires an invariant counterexample. Evidence logs and `formal/results.json` contain commands, source hashes, and the TLC jar hash. Direct invocation:
+Evidence logs and `formal/results.json` record the completed Lean check, TLC run, and a mutation check that disabled revocation in a temporary model and produced an invariant counterexample. The recorded source/tool hashes identify that historical run. To check the current model directly:
 
 ```sh
 cd formal
